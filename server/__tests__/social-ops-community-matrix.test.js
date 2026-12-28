@@ -36,7 +36,7 @@ test('rules assessment + disclosure', () => {
   assert.match(en, /Disclosure: I am an engineer at Cuddler/);
   assert.equal(community.buildDisclosedPost(en, { brand: 'Cuddler' }), en, 'idempotent');
   const zh = community.buildDisclosedPost('', { brand: 'Cuddler', locale: 'zh' });
-  assert.match(zh, //);
+  assert.match(zh, /利益相关/);
   assert.throws(() => community.buildDisclosedPost('x', {}), /brand/);
 });
 

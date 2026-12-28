@@ -108,7 +108,7 @@ test('manifest is serialisable, holds no credentials, and lists refusals with al
   }
   const ids = m.refusals.map((r) => r.id);
   for (const must of ['bot_account_farms', 'mass_mailbox_registration', 'cold_dm_automation', 'headless_browser_login']) assert.ok(ids.includes(must), must);
-  assert.deepEqual(m.capabilities.oauth, ['x', 'instagram', 'youtube', 'tiktok', 'reddit', 'douyin', 'kuaishou', 'bilibili']);
+  assert.deepEqual(m.capabilities.oauth, ['x', 'instagram', 'reddit', 'youtube', 'tiktok', 'bilibili', 'douyin', 'kuaishou']);
   assert.equal(typeof m.version, 'string');
   const byId = Object.fromEntries(m.platforms.map((p) => [p.id, p]));
   assert.equal(byId.x.pricing.model, 'pay_per_use');

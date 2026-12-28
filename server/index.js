@@ -41,7 +41,7 @@ const compression = require('compression');
 const path = require('path');
 const { query, queryOne, exec, transaction, initializeDatabase, usePostgres, getQueryStats, scoped } = require('./database');
 const { v4: uuidv4 } = require('uuid');
-const { authMiddleware, registerUser, loginUser, destroySession, getSession } = require('./auth');
+const { authMiddleware, registerUser, loginUser, destroySession, getSession, getRequestToken, setSessionCookies, clearSessionCookies, csrfValid } = require('./auth');
 const authGoogle = require('./auth-google');
 // Stripe billing intentionally removed — all features are free for invited users.
 const { workspaceContext, listUserWorkspaces, getDefaultWorkspaceId, findMembership } = require('./workspace-middleware');
@@ -318,7 +318,9 @@ app.post(`${BASE_PATH}/api/auth/login`, authLimiter, async (req, res) => {
 
     sentry.setUser({ id: result.user.id, email: result.user.email });
 
-    res.json({ ...result, workspaces, currentWorkspaceId });
+    setSessionCookies(res, result.token, req);
+    const { token: _sessionToken, ...safeResult } = result;
+    res.json({ ...safeResult, workspaces, currentWorkspaceId });
   } catch (e) {
     res.status(500).json({ error: safeError(e) });
   }
@@ -427,9 +429,10 @@ app.post(`${BASE_PATH}/api/auth/reset-password`, authLimiter, async (req, res) =
 
 app.post(`${BASE_PATH}/api/auth/logout`, async (req, res) => {
   try {
-    const authHeader = req.headers.authorization;
-    const token = authHeader && authHeader.startsWith('Bearer ') ? authHeader.slice(7) : null;
+    const { token, source } = getRequestToken(req);
+    if (source === 'cookie' && !csrfValid(req)) return res.status(403).json({ error: 'CSRF token required', code: 'CSRF_REQUIRED' });
     if (token) await destroySession(token);
+    clearSessionCookies(res, req);
     res.json({ success: true });
   } catch (e) {
     res.status(500).json({ error: safeError(e) });
@@ -438,8 +441,7 @@ app.post(`${BASE_PATH}/api/auth/logout`, async (req, res) => {
 
 app.get(`${BASE_PATH}/api/auth/me`, async (req, res) => {
   try {
-    const authHeader = req.headers.authorization;
-    const token = authHeader && authHeader.startsWith('Bearer ') ? authHeader.slice(7) : null;
+    const { token } = getRequestToken(req);
     const user = await getSession(token);
     if (!user) return res.status(401).json({ error: 'Not authenticated' });
     // Safety net for orphaned sessions whose workspace was deleted.
@@ -477,10 +479,10 @@ app.get(`${BASE_PATH}/api/auth/google/callback`, async (req, res) => {
     const userId = await authGoogle.upsertUserFromGoogle(profile);
     const { createSession } = require('./auth');
     const session = await createSession(userId);
-    // Return to app with token in URL fragment (never leaves the browser).
+    setSessionCookies(res, session.token, req);
     const returnTo = stateEntry.returnTo || '/';
     const safeReturn = returnTo.startsWith('/') ? returnTo : '/';
-    res.redirect(`${BASE_PATH}${safeReturn}#sso_token=${encodeURIComponent(session.token)}`);
+    res.redirect(`${BASE_PATH}${safeReturn}`);
   } catch (e) {
     console.error('[google sso callback]', e);
     // Policy rejections (invite_required / email_unverified) carry a stable
@@ -770,7 +772,9 @@ app.post(`${BASE_PATH}/api/invitations/:token/accept`, authLimiter, async (req, 
 
     // Auto-login so the client can hop straight into the app.
     const login = await loginUser(invite.email, password);
-    res.json(login);
+    if (login.token) setSessionCookies(res, login.token, req);
+    const { token: _inviteToken, ...safeLogin } = login;
+    res.json(safeLogin);
   } catch (e) {
     res.status(500).json({ error: safeError(e) });
   }
@@ -1039,7 +1043,9 @@ app.post(`${BASE_PATH}/api/auth/register-with-code`, authLimiter, async (req, re
     );
 
     const login = await loginUser(email, password);
-    res.json(login);
+    if (login.token) setSessionCookies(res, login.token, req);
+    const { token: _registerToken, ...safeLogin } = login;
+    res.json(safeLogin);
   } catch (e) {
     res.status(500).json({ error: safeError(e) });
   }
@@ -1097,7 +1103,7 @@ app.use(`${BASE_PATH}/api`, (req, res, next) => {
   // Inbound webhooks (Resend email events, Stripe, etc.) authenticate via
   // their own signature checks, not bearer tokens.
   if (req.path.startsWith('/webhooks/')) return next();
-  // SSE streams authenticate via query-string (EventSource can't set headers)
+  // SSE streams authenticate via the HttpOnly session cookie (or bearer for API clients)
   if (/^\/agents\/runs\/[^/]+\/stream$/.test(req.path)) return next();
   if (/^\/conductor\/plans\/[^/]+\/stream$/.test(req.path)) return next();
   // OAuth callbacks — the provider redirects here without auth; the state
@@ -2705,12 +2711,10 @@ app.post(`${BASE_PATH}/api/agents/:id/run`, rbac.requirePermission('agent.run'),
   }
 });
 
-// SSE stream of events for a running agent.
-// Auth via query string token + workspace_id since EventSource can't set headers.
+// SSE stream of events for a running agent. EventSource sends the HttpOnly session cookie same-origin.
 app.get(`${BASE_PATH}/api/agents/runs/:runId/stream`, async (req, res) => {
   try {
-    // Manual auth from query string (EventSource limitation)
-    const token = req.query.token;
+    const { token } = getRequestToken(req);
     const user = token ? await getSession(token) : null;
     if (!user) return res.status(401).end();
 
@@ -3893,11 +3897,11 @@ app.get(`${BASE_PATH}/api/conductor/plans`, rbac.requirePermission('data.read'),
 });
 
 // Conductor — SSE stream of plan build + execution progress (roadmap B3).
-// Auth mirrors the agent-run stream: query-string token (EventSource can't set
-// headers) + membership of the plan's OWN workspace. Never trusts a
+// Auth mirrors the agent-run stream: HttpOnly session cookie + membership
+// of the plan's OWN workspace. Never trusts a
 // caller-supplied workspace. Registered before the generic /plans/:id route
 // for readability; Express matches on segment count so order is not load-bearing.
-app.get(`${BASE_PATH}/api/conductor/plans/:id/stream`, conductorStream.createPlanStreamHandler({ getSession, findMembership, queryOne, log }));
+app.get(`${BASE_PATH}/api/conductor/plans/:id/stream`, conductorStream.createPlanStreamHandler({ getSession, getRequestToken, findMembership, queryOne, log }));
 
 // Conductor — get a single plan with step status
 app.get(`${BASE_PATH}/api/conductor/plans/:id`, rbac.requirePermission('data.read'), async (req, res) => {
@@ -6653,6 +6657,10 @@ async function initializeDefaultData() {
     const migrationResult = await runPendingMigrations({ query, queryOne, exec, usePostgres });
     if (migrationResult.applied > 0) {
       console.log(`[migrations] Applied ${migrationResult.applied} migration(s), total ${migrationResult.total}`);
+    }
+    const legacy = await require('./legacy-credential-migration').migrateLegacyCredentials({ query, exec });
+    if (legacy.platformRows || legacy.mailboxRows) {
+      console.log(`[security] Encrypted legacy credential rows: platform=${legacy.platformRows} mailbox=${legacy.mailboxRows}`);
     }
     await initializeDefaultData();
     app.listen(PORT, () => {

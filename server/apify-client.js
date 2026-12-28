@@ -6,7 +6,8 @@
  *   - apify/instagram-profile-scraper
  *   - clockworks/tiktok-scraper (or equivalent)
  *
- * Set APIFY_TOKEN to enable. If unset, all methods return
+ * Set APIFY_TOKEN and SCRAPING_ENABLED=true to enable (explicit opt-in
+ * after terms/privacy review). Otherwise all methods return
  *   { success: false, error: 'Apify not configured' }
  * so the caller can fall back to their existing scraper.
  *
@@ -21,7 +22,7 @@ const APIFY_TOKEN = process.env.APIFY_TOKEN;
 const DEFAULT_TIMEOUT_MS = 60_000;
 
 function isConfigured() {
-  return !!APIFY_TOKEN;
+  return !!APIFY_TOKEN && process.env.SCRAPING_ENABLED === 'true';
 }
 
 // Try to require database lazily so unit tests can mock or skip.
@@ -64,7 +65,7 @@ async function persistRunFinish(persistence, id, patch) {
 
 async function runActor(actorId, input, { timeoutMs = DEFAULT_TIMEOUT_MS, workspaceId, persistence } = {}) {
   if (!isConfigured()) {
-    return { success: false, error: 'Apify not configured (set APIFY_TOKEN)' };
+    return { success: false, error: 'Apify not configured (set APIFY_TOKEN and SCRAPING_ENABLED=true)' };
   }
 
   const persist = persistence || getPersistence();
@@ -72,14 +73,14 @@ async function runActor(actorId, input, { timeoutMs = DEFAULT_TIMEOUT_MS, worksp
   const startedAt = Date.now();
   await persistRunStart(persist, { id: runId, workspaceId, actorId, input });
 
-  const url = `https://api.apify.com/v2/acts/${encodeURIComponent(actorId)}/run-sync-get-dataset-items?token=${APIFY_TOKEN}&timeout=${Math.floor(timeoutMs / 1000)}`;
+  const url = `https://api.apify.com/v2/acts/${encodeURIComponent(actorId)}/run-sync-get-dataset-items?timeout=${Math.floor(timeoutMs / 1000)}`;
 
   try {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs + 5000);
     const res = await fetch(url, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${APIFY_TOKEN}` },
       body: JSON.stringify(input),
       signal: controller.signal,
     });

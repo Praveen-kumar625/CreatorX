@@ -90,8 +90,6 @@ export default function SignupWithCodePage() {
       }
       if (typeof setSessionFromApi === 'function') {
         setSessionFromApi(body);
-      } else if (body.token) {
-        localStorage.setItem('CreatorX_token', body.token);
       }
       window.location.hash = '#/';
       window.location.reload();

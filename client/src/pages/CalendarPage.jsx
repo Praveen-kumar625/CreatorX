@@ -7,10 +7,8 @@ import ErrorCard from '../components/ErrorCard';
 const BASE = import.meta.env.VITE_API_BASE || '/api';
 
 function authHeaders() {
-  const t = localStorage.getItem('CreatorX_token');
   const ws = window.__CreatorX_workspace_id;
   const h = { 'Content-Type': 'application/json' };
-  if (t) h['Authorization'] = `Bearer ${t}`;
   if (ws) h['X-Workspace-Id'] = ws;
   return h;
 }
@@ -42,7 +40,7 @@ export default function CalendarPage() {
   const reload = async () => {
     setLoading(true); setError(null);
     try {
-      const res = await fetch(`${BASE}/scheduled-publishes?limit=500`, { headers: authHeaders() });
+      const res = await fetch(`${BASE}/scheduled-publishes?limit=500`, { headers: authHeaders() , credentials: 'same-origin'});
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const r = await res.json();
       setItems(r.items || []);

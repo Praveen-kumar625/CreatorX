@@ -45,10 +45,11 @@ async function loginAdmin() {
     body: JSON.stringify({ email: ADMIN.email, password: ADMIN.password }),
   });
   const body = await res.json().catch(() => ({}));
-  if (!res.ok || !body.token) {
+  const setCookies = typeof res.headers.getSetCookie === 'function' ? res.headers.getSetCookie() : [];
+  if (!res.ok || !setCookies.some(c => c.startsWith('creatorx_session='))) {
     throw new Error(`admin login failed (${res.status}): ${JSON.stringify(body)}`);
   }
-  return body;
+  return { ...body, setCookies };
 }
 
 module.exports = async () => {
@@ -67,11 +68,14 @@ module.exports = async () => {
   fs.writeFileSync(
     STORAGE_STATE,
     JSON.stringify({
-      cookies: [],
+      cookies: session.setCookies.map((c) => {
+        const [pair] = c.split(';');
+        const i = pair.indexOf('=');
+        return { name: pair.slice(0, i), value: pair.slice(i + 1), domain: new URL(BASE_URL).hostname, path: '/', httpOnly: /HttpOnly/i.test(c), secure: /; Secure/i.test(c), sameSite: 'Lax' };
+      }),
       origins: [{
         origin: BASE_URL,
         localStorage: [
-          { name: 'CreatorX_token', value: session.token },
           // Suppress the first-run product tour so its overlay can't sit on
           // top of the nav during a click.
           { name: 'CreatorX_onboarding_done_v1', value: '1' },
@@ -81,5 +85,5 @@ module.exports = async () => {
   );
 
   // Handy for debugging a failed run.
-  process.env.CreatorX_E2E_ADMIN_TOKEN = session.token;
+  // Session cookie is in storageState; no token is exposed to JS.
 };

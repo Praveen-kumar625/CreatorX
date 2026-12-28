@@ -216,16 +216,16 @@ function replayFromPlanRow(planRow) {
  * Build the `GET /api/conductor/plans/:id/stream` handler.
  *
  * Auth mirrors the agent-run stream exactly: session from the query-string
- * token (EventSource cannot set headers), then membership of the plan's OWN
+ * HttpOnly session cookie, then membership of the plan's OWN
  * workspace. A caller-supplied workspace is never consulted, and a non-member
  * gets 404 rather than 403 so plan existence doesn't leak.
  *
- * @param {object} deps { getSession, findMembership, queryOne, log }
+ * @param {object} deps { getSession, getRequestToken, findMembership, queryOne, log }
  */
-function createPlanStreamHandler({ getSession, findMembership, queryOne, log }) {
+function createPlanStreamHandler({ getSession, getRequestToken, findMembership, queryOne, log }) {
   return async function planStreamHandler(req, res) {
     try {
-      const token = req.query?.token;
+      const token = getRequestToken ? getRequestToken(req).token : null;
       const user = token ? await getSession(token) : null;
       if (!user) return res.status(401).end();
 

@@ -129,7 +129,8 @@ function render({ jobQueueStats, llmStats }) {
 }
 
 /**
- * Express route handler. Validates the bearer/query token and renders the
+ * Express route handler. Validates the bearer token (header only; query
+ * tokens leak into logs) and renders the
  * exposition. Returns 503 if METRICS_TOKEN env var is not set (dev safety).
  */
 function metricsHandler({ jobQueue, llm }) {
@@ -137,9 +138,10 @@ function metricsHandler({ jobQueue, llm }) {
     const expected = process.env.METRICS_TOKEN;
     if (!expected) return res.status(503).json({ error: 'Metrics not configured. Set METRICS_TOKEN env.' });
 
-    const provided = req.query.token
-      || (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
-    if (provided !== expected) return res.status(401).json({ error: 'Invalid token' });
+    const provided = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+    const crypto = require('crypto');
+    const ok = provided.length === expected.length && crypto.timingSafeEqual(Buffer.from(provided), Buffer.from(expected));
+    if (!ok) return res.status(401).json({ error: 'Invalid token' });
 
     // BullMQ's getStats() is async (Redis roundtrip); the in-process queue's
     // is sync. Awaiting handles both backends.

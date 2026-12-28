@@ -301,7 +301,7 @@ test('wechat_mp: token → cover material → draft/add; publish() stops at the 
     { body: { media_id: 'thumb-1', url: 'https://mmbiz/x' } },
     { body: { media_id: 'draft-1' } },
   ]);
-  const r = await c.publish({ appId: 'wx', appSecret: 's' }, { title: '', text: '<p style="x"></p>', coverUrl: 'https://x/c.jpg', digest: '' }, s);
+  const r = await c.publish({ appId: 'wx', appSecret: 's' }, { title: '微信标题', text: '<p style="x">正文</p>', coverUrl: 'https://x/c.jpg', digest: '摘要' }, s);
   assert.equal(r.success, true);
   assert.equal(r.status, 'draft');
   assert.equal(r.requiresHumanFinalStep, true);
@@ -310,7 +310,7 @@ test('wechat_mp: token → cover material → draft/add; publish() stops at the 
   assert.ok(s.calls[2].url.includes('material/add_material'));
   const draft = JSON.parse(s.calls[3].options.body).articles[0];
   assert.equal(draft.thumb_media_id, 'thumb-1');
-  assert.equal(draft.title, '');
+  assert.equal(draft.title, '微信标题');
   const ipErr = await c.publish({ appId: 'wx', appSecret: 's' }, { title: 't', text: '<p>x</p>', coverUrl: 'https://x/c.jpg' }, scriptedFetch([{ body: { errcode: 40164, errmsg: 'invalid ip 1.2.3.4' } }]));
   assert.equal(ipErr.success, false);
   assert.match(ipErr.error, /40164.*allowlist/);
@@ -321,7 +321,7 @@ test('wechat_mp: token → cover material → draft/add; publish() stops at the 
 
 test('manual connectors package instead of posting, deterministically', async () => {
   const xhs = so.connectors.getConnector('xiaohongshu');
-  const payload = { title: '', text: ' #tag', mediaUrls: ['https://x/1.jpg'] };
+  const payload = { title: '小红书标题', text: '正文 #tag', mediaUrls: ['https://x/1.jpg'] };
   const a = await xhs.publish(null, payload, noNet);
   const b = await xhs.publish(null, payload, noNet);
   assert.equal(a.status, 'packaged');

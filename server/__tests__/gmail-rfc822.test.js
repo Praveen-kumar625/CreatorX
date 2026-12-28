@@ -83,7 +83,7 @@ test('ASCII subjects are left as plain text', () => {
 });
 
 test('non-ASCII subjects are RFC 2047 encoded-words, not raw UTF-8', () => {
-  const subject = '';
+  const subject = '合作邀请';
   const raw = gmail.buildRFC822({ ...BASE, subject });
   assert.ok(!raw.includes(subject), 'raw UTF-8 must not appear in the header');
   const line = headersOf(raw).find(l => l.startsWith('Subject:'));
@@ -94,7 +94,7 @@ test('non-ASCII subjects are RFC 2047 encoded-words, not raw UTF-8', () => {
 });
 
 test('long non-ASCII subjects fold into multiple encoded words under 76 chars', () => {
-  const subject = ''.repeat(6);
+  const subject = '合作邀请函'.repeat(6);
   const raw = gmail.buildRFC822({ ...BASE, subject });
   const headerBlock = raw.split('\r\n\r\n')[0];
   const subjectLines = headerBlock.split('\r\n')
@@ -111,29 +111,29 @@ test('long non-ASCII subjects fold into multiple encoded words under 76 chars', 
 });
 
 test('a non-ASCII display name is encoded but the address is left routable', () => {
-  const raw = gmail.buildRFC822({ ...BASE, from: ' <me@CreatorXes.com>', subject: 'x' });
+  const raw = gmail.buildRFC822({ ...BASE, from: '张三 <me@example.com>', subject: 'x' });
   const line = headersOf(raw).find(l => l.startsWith('From:'));
-  assert.match(line, /^From: =\?UTF-8\?B\?[^?]+\?= <me@CreatorXes\.com>$/);
+  assert.match(line, /^From: =\?UTF-8\?B\?[^?]+\?= <me@example\.com>$/);
 });
 
 test('comma-separated recipients survive encoding', () => {
-  const raw = gmail.buildRFC822({ ...BASE, to: 'One <a@b.com>,  <c@d.com>', subject: 'x' });
+  const raw = gmail.buildRFC822({ ...BASE, to: 'One <a@b.com>, 李四 <c@d.com>', subject: 'x' });
   const line = headersOf(raw).find(l => l.startsWith('To:'));
   assert.ok(line.includes('<a@b.com>'), line);
   assert.ok(line.includes('<c@d.com>'), line);
-  assert.ok(!line.includes(''), 'non-ASCII name must be encoded');
+  assert.ok(!line.includes('李四'), 'non-ASCII name must be encoded');
 });
 
 // ==================== Body ====================
 
 test('the body is base64-encoded rather than shipped as 8-bit under a 7bit declaration', () => {
-  const raw = gmail.buildRFC822({ ...BASE, subject: 'x', text: '，' });
+  const raw = gmail.buildRFC822({ ...BASE, subject: 'x', text: '你好，世界' });
   assert.ok(!raw.includes('Content-Transfer-Encoding: 7bit'));
   assert.match(raw, /Content-Transfer-Encoding: base64/);
   const parts = raw.split(/--influx_[a-z0-9]+/);
   const plainPart = parts.find(p => p.includes('text/plain'));
   const payload = plainPart.split('\r\n\r\n')[1].trim();
-  assert.equal(Buffer.from(payload, 'base64').toString('utf8'), '，');
+  assert.equal(Buffer.from(payload, 'base64').toString('utf8'), '你好，世界');
 });
 
 test('body content cannot break out of its MIME part', () => {

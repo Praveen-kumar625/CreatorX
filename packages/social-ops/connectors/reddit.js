@@ -52,7 +52,7 @@ function validate(payload = {}) {
 function packageId(payload) {
   const sub = normalizeSubreddit(payload.subreddit);
   const h = crypto.createHash('sha256').update(JSON.stringify({
-    sr: sub,
+    sr: sub.toLowerCase(),
     t: payload.title || '',
     b: payload.text || '',
     l: payload.link || '',

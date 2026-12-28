@@ -1,7 +1,7 @@
 {
   "name": "CreatorX",
   "version": "1.0.0",
-  "description": "CreatorX - KOL Marketing Automation Agent",
+  "description": "CreatorX - creator campaign workspace derived from the MIT-licensed InfluenceX project",
   "main": "server/index.js",
   "scripts": {
     "start": "node server/index.js",
@@ -24,24 +24,25 @@
     "crm",
     "automation"
   ],
-  "author": "",
+  "author": "Praveen Kumar Jayswal (CreatorX adaptations); derived from InfluenceX Contributors",
   "license": "MIT",
   "repository": {
     "type": "git",
     "url": "https://github.com/Praveen-kumar625/CreatorX.git"
   },
-  "homepage": "https://github.com/oratis/CreatorX",
+  "homepage": "https://github.com/Praveen-kumar625/CreatorX",
   "bugs": {
-    "url": "https://github.com/oratis/CreatorX/issues"
+    "url": "https://github.com/Praveen-kumar625/CreatorX/issues"
   },
   "type": "commonjs",
   "dependencies": {
     "@google-analytics/data": "^5.2.1",
-    "@opentelemetry/api": "^1.9.1",
-    "@opentelemetry/auto-instrumentations-node": "^0.73.0",
-    "@opentelemetry/exporter-trace-otlp-http": "^0.215.0",
-    "@opentelemetry/sdk-node": "^0.215.0",
-    "@sentry/node": "^9.47.1",
+    "@opentelemetry/api": "^1.10.0",
+    "@opentelemetry/auto-instrumentations-node": "^0.85.0",
+    "@opentelemetry/core": "^3.2.0",
+    "@opentelemetry/exporter-trace-otlp-http": "^0.303.0",
+    "@opentelemetry/sdk-node": "^0.303.0",
+    "@sentry/node": "^11.29.0",
     "bcryptjs": "^3.0.3",
     "better-sqlite3": "^12.8.0",
     "bullmq": "^5.76.2",

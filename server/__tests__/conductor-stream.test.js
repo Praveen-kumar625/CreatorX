@@ -43,10 +43,12 @@ function fakeRes() {
 }
 
 function fakeReq({ params = {}, query = {} } = {}) {
+  const headers = query.token ? { cookie: `creatorx_session=${query.token}` } : {};
   const handlers = {};
   return {
     params,
     query,
+    headers,
     on(ev, fn) { (handlers[ev] = handlers[ev] || []).push(fn); },
     fire(ev) { (handlers[ev] || []).forEach(fn => fn()); },
   };
@@ -73,6 +75,7 @@ function makeHandler({ user = { id: 'u1' }, planRow, member = true, calls = {} }
   calls.queryOne = [];
   return cs.createPlanStreamHandler({
     getSession: async (token) => (token === 'good-token' ? user : null),
+    getRequestToken: require('../auth').getRequestToken,
     queryOne: async (sql, params) => { calls.queryOne.push({ sql, params }); return planRow ?? null; },
     findMembership: async (workspaceId, userId) => {
       calls.membership.push({ workspaceId, userId });

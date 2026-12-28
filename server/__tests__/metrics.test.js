@@ -9,7 +9,7 @@ test('counter() increments and shows up in render via fake handler', async () =>
 
   // Trigger a render via the Express handler.
   process.env.METRICS_TOKEN = 'secret';
-  const req = { query: { token: 'secret' }, headers: {} };
+  const req = { query: {}, headers: { authorization: 'Bearer secret' } };
   let body = '';
   let status = 200;
   const res = {
@@ -39,7 +39,7 @@ test('metricsHandler awaits an async getStats (BullMQ mode) and renders gauges',
     status(s) { return res; },
     json() { },
   };
-  await metrics.metricsHandler({ jobQueue, llm: null })({ query: { token: 'secret' }, headers: {} }, res);
+  await metrics.metricsHandler({ jobQueue, llm: null })({ query: {}, headers: { authorization: 'Bearer secret' } }, res);
   assert.match(body, /CreatorX_job_queue_pending 4/);
   assert.match(body, /CreatorX_job_queue_running 2/);
   assert.match(body, /CreatorX_job_queue_completed_total 9/);
@@ -70,7 +70,7 @@ test('metricsHandler returns 401 with wrong token', () => {
     json() { },
   };
   const handler = metrics.metricsHandler({});
-  handler({ query: { token: 'wrong' }, headers: {} }, res);
+  handler({ query: {}, headers: { authorization: 'Bearer wrong' } }, res);
   assert.strictEqual(status, 401);
 });
 

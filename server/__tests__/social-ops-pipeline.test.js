@@ -29,10 +29,10 @@ test('extractJson tolerates fences and prose around the object', () => {
 });
 
 test('lexicon gate: whole-word for latin, substring for CJK, regex patterns', () => {
-  const gate = createLexiconGate({ banned: ['companion', ''], patterns: ['girl\\s*friend'] });
+  const gate = createLexiconGate({ banned: ['companion', '女友'], patterns: ['girl\\s*friend'] });
   assert.equal(gate('a companionship app').ok, true);
   assert.equal(gate('your AI companion').ok, false);
-  assert.equal(gate('AI').ok, false);
+  assert.equal(gate('AI女友').ok, false);
   assert.equal(gate('meet your girl friend').ok, false);
   assert.deepEqual(gate('clean').hits, []);
 });

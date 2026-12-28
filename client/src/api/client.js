@@ -2,19 +2,21 @@
 // Override via VITE_API_BASE at build time if serving under a sub-path.
 const BASE = import.meta.env.VITE_API_BASE || '/api';
 
-function getToken() {
-  return localStorage.getItem('CreatorX_token');
+// Session lives in an HttpOnly cookie set by the server. JavaScript never
+// sees or stores the session token; it only echoes the non-HttpOnly CSRF
+// cookie back as a header on state-changing requests (double-submit).
+export function csrfToken() {
+  const m = document.cookie.match(/(?:^|; )creatorx_csrf=([^;]*)/);
+  return m ? decodeURIComponent(m[1]) : '';
 }
-
-function setToken(token) {
-  if (token) localStorage.setItem('CreatorX_token', token);
-  else localStorage.removeItem('CreatorX_token');
+export function csrfHeaders(method = 'GET') {
+  return ['GET', 'HEAD', 'OPTIONS'].includes(String(method).toUpperCase())
+    ? {}
+    : { 'X-CSRF-Token': csrfToken() };
 }
 
 async function request(path, options = {}) {
-  const token = getToken();
-  const headers = { 'Content-Type': 'application/json' };
-  if (token) headers['Authorization'] = `Bearer ${token}`;
+  const headers = { 'Content-Type': 'application/json', ...csrfHeaders(options.method || 'GET') };
 
   // Propagate current workspace context to the backend.
   // WorkspaceContext sets window.__CreatorX_workspace_id.
@@ -23,6 +25,7 @@ async function request(path, options = {}) {
   }
 
   const res = await fetch(`${BASE}${path}`, {
+    credentials: 'same-origin',
     headers,
     ...options,
     body: options.body ? JSON.stringify(options.body) : undefined,
@@ -32,7 +35,6 @@ async function request(path, options = {}) {
     // Token expired or invalid - clear and redirect
     const data = await res.json().catch(() => ({}));
     if (path !== '/auth/me' && path !== '/auth/login' && path !== '/auth/register') {
-      setToken(null);
       window.dispatchEvent(new Event('auth:logout'));
     }
     const err = new Error(data.error || 'Authentication required');
@@ -124,10 +126,8 @@ function sanitizeApiMessage(msg) {
 }
 
 export const auth = {
-  getToken,
-  setToken,
   login: (data) => request('/auth/login', { method: 'POST', body: data }),
-  logout: () => request('/auth/logout', { method: 'POST' }).finally(() => setToken(null)),
+  logout: () => request('/auth/logout', { method: 'POST' }),
   me: () => request('/auth/me'),
 };
 
@@ -245,10 +245,7 @@ export const api = {
 
   // Download CSV with auth (for buttons in UI)
   downloadCsv: async (path, filename) => {
-    const token = getToken();
-    const res = await fetch(`${BASE}${path}`, {
-      headers: token ? { 'Authorization': `Bearer ${token}` } : {},
-    });
+    const res = await fetch(`${BASE}${path}`, { credentials: 'same-origin' });
     if (!res.ok) throw new Error(`Export failed: ${res.status}`);
     const blob = await res.blob();
     const url = URL.createObjectURL(blob);
@@ -295,20 +292,8 @@ export const api = {
   },
   getAgentRun: (id) => request(`/agents/runs/${id}`),
   getAgentCostSummary: () => request('/agents/cost'),
-  // SSE stream for a running agent — returns EventSource (caller manages lifecycle)
-  //
-  // KNOWN FOLLOW-UP (review P2): EventSource cannot set an Authorization
-  // header, so the bearer token rides in the query string, where it can land
-  // in access logs and browser history. The fix is a short-lived single-use
-  // stream ticket endpoint, which is its own PR (server-side ticket store +
-  // TTL + revocation, applied to both stream endpoints). Until then both SSE
-  // endpoints below follow the same existing pattern rather than half-solving it.
-  streamAgentRun: (runId) => {
-    const token = getToken();
-    const wsId = window.__CreatorX_workspace_id;
-    const url = `${BASE}/agents/runs/${runId}/stream?token=${encodeURIComponent(token || '')}${wsId ? `&workspace_id=${encodeURIComponent(wsId)}` : ''}`;
-    return new EventSource(url);
-  },
+  // SSE stream: EventSource sends the HttpOnly session cookie same-origin.
+  streamAgentRun: (runId) => new EventSource(`${BASE}/agents/runs/${runId}/stream`),
 
   // Conductor
   conductorPlan: (goal, opts = {}) => request('/conductor/plan', { method: 'POST', body: { goal }, ...opts }),
@@ -320,11 +305,7 @@ export const api = {
   conductorRun: (planId) => request(`/conductor/plans/${planId}/run`, { method: 'POST' }),
   // SSE stream of a plan's build + execution progress. The server resolves the
   // workspace from the plan row, so no workspace param is sent (or trusted).
-  streamConductorPlan: (planId) => {
-    const token = getToken();
-    const url = `${BASE}/conductor/plans/${encodeURIComponent(planId)}/stream?token=${encodeURIComponent(token || '')}`;
-    return new EventSource(url);
-  },
+  streamConductorPlan: (planId) => new EventSource(`${BASE}/conductor/plans/${encodeURIComponent(planId)}/stream`),
 
   // Content pieces (saved agent outputs)
   listContentPieces: (params = {}) => {

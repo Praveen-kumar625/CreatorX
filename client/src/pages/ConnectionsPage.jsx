@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { api } from '../api/client';
+import { api, csrfHeaders } from '../api/client';
 import { useToast } from '../components/Toast';
 import { useConfirm } from '../components/ConfirmDialog';
 import { useI18n } from '../i18n';
@@ -184,13 +184,11 @@ export default function ConnectionsPage() {
     }
     setApiKeySaving(true);
     try {
-      const token = localStorage.getItem('CreatorX_token');
       const ws = window.__CreatorX_workspace_id;
-      const headers = { 'Content-Type': 'application/json' };
-      if (token) headers['Authorization'] = `Bearer ${token}`;
+      const headers = { 'Content-Type': 'application/json', ...csrfHeaders('POST') };
       if (ws) headers['X-Workspace-Id'] = ws;
       const r = await fetch(`/api/publish/connect/${apiKeyModal.id}`, {
-        method: 'POST', headers, body: JSON.stringify({ fields: apiKeyValues }),
+        method: 'POST', headers, credentials: 'same-origin', body: JSON.stringify({ fields: apiKeyValues }),
       });
       const data = await r.json();
       if (!r.ok) throw new Error(data.error || 'Failed to connect');

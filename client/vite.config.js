@@ -15,11 +15,10 @@ export default defineConfig({
     chunkSizeWarningLimit: 800,
     rollupOptions: {
       output: {
-        manualChunks: {
-          // Split heavy charting library into its own chunk — only loaded by Data page
-          recharts: ['recharts'],
-          // React core + router as a stable chunk
-          react: ['react', 'react-dom', 'react-router-dom'],
+        manualChunks(id) {
+          if (id.includes('node_modules/recharts')) return 'recharts';
+          if (/node_modules\/(react|react-dom|react-router-dom)\//.test(id)) return 'react';
+          return undefined;
         },
       },
     },

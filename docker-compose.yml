@@ -9,7 +9,7 @@ version: '3.9'
 #
 # Ports:
 #   http://localhost:8080/CreatorX   - the app
-#   localhost:5432                     - postgres (dev only — not for prod)
+#   127.0.0.1:5432                     - postgres (dev only, loopback-bound)
 #
 # First run: the app will auto-create the schema. Set ADMIN_EMAIL and
 # ADMIN_PASSWORD in .env to auto-create an admin account, or register
@@ -21,10 +21,10 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: CreatorX
-      POSTGRES_PASSWORD: CreatorX_dev_password
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
       POSTGRES_DB: CreatorX
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -43,7 +43,7 @@ services:
       NODE_ENV: development
       PORT: 8080
       BASE_PATH: /CreatorX
-      DATABASE_URL: postgresql://CreatorX:CreatorX_dev_password@postgres:5432/CreatorX
+      DATABASE_URL: postgresql://CreatorX:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/CreatorX
       # Optional: auto-create admin on first boot
       ADMIN_EMAIL: ${ADMIN_EMAIL:-}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
@@ -62,7 +62,7 @@ services:
       NOTIFY_FEISHU_WEBHOOK_URL: ${NOTIFY_FEISHU_WEBHOOK_URL:-}
       NOTIFY_DISCORD_WEBHOOK_URL: ${NOTIFY_DISCORD_WEBHOOK_URL:-}
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
 
 volumes:
   postgres_data:

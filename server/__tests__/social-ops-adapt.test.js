@@ -35,12 +35,12 @@ test('splitThread hard-wraps text with no sentence boundaries instead of truncat
 });
 
 test('xiaohongshu: manual package with 20-char title cap and hashtag dedupe', () => {
-  const v = adaptForPlatform('xiaohongshu', { title: '', body: ' # ', hashtags: ['', 'AI'], imageUrls: Array(20).fill('https://x/i.jpg') });
+  const v = adaptForPlatform('xiaohongshu', { title: '这是一个超过二十个字符限制的小红书标题需要截断处理啊', body: '正文 #美食 ', hashtags: ['美食', 'AI'], imageUrls: Array(20).fill('https://x/i.jpg') });
   assert.equal(v.mode, 'manual_package');
   assert.equal(v.title.length, 20);
   assert.ok(v.warnings.some((w) => /title exceeds 20/.test(w)));
   assert.equal(v.package.images.length, 18);
-  assert.deepEqual(v.package.hashtags, ['', 'AI']);
+  assert.deepEqual(v.package.hashtags, ['美食', 'AI']);
   assert.equal(v.package.video, null);
 });
 
@@ -52,7 +52,7 @@ test('wechat_channels: manual package with cover spec', () => {
 });
 
 test('wechat_mp: title 64 cap, digest 120 cap, html paragraphs escaped', () => {
-  const v = adaptForPlatform('wechat_mp', { title: 'T'.repeat(70), body: `${''.repeat(130)}\n\n <b>x</b>` });
+  const v = adaptForPlatform('wechat_mp', { title: 'T'.repeat(70), body: `${'摘'.repeat(130)}\n\n正文 <b>x</b>` });
   assert.equal(v.title.length, 64);
   assert.equal(v.digest.length, 120);
   assert.ok(v.html.includes('<p style='));

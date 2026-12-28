@@ -1,5 +1,26 @@
 # Authentication & Secrets
 
+## Current behaviour (verified 28 December 2026)
+
+- Browser sessions use the `creatorx_session` **HttpOnly, SameSite=Lax**
+  cookie (`Secure` in production/HTTPS). JavaScript never stores the
+  session token.
+- State-changing cookie-authenticated requests require the double-submit
+  CSRF header `X-CSRF-Token` matching the `creatorx_csrf` cookie.
+- `Authorization: Bearer …` remains supported for non-browser API clients.
+- SSE streams authenticate with the session cookie; no token in URLs.
+- Platform OAuth tokens and mailbox credentials are encrypted at rest with
+  `MAILBOX_ENCRYPTION_KEY`; legacy plaintext rows are encrypted by the boot
+  migration in `server/legacy-credential-migration.js`.
+- Scraping integrations are off unless `SCRAPING_ENABLED=true` is set after
+  platform-terms and privacy review.
+
+The detailed notes below are historical and may describe the previous
+localStorage-token design. Where they disagree with the section above or
+the code, the code wins.
+
+---
+
 How the app authenticates users in the browser, and how API keys / credentials flow from your local `.env` to a Cloud Run deployment.
 
 **Audience:** new contributors trying to make sense of why login uses both `localStorage` and a DB-backed session, and why `.env` is still needed when GCP Secret Manager exists.

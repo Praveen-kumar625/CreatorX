@@ -13,6 +13,7 @@ function freshClient(opts = {}) {
   delete require.cache[require.resolve('../apify-client')];
   // Override env for this test run.
   process.env.APIFY_TOKEN = opts.token === undefined ? 'test-token' : opts.token;
+  process.env.SCRAPING_ENABLED = 'true';
   // Override proxy-fetch to a stub.
   const fakeFetch = async (url, options) => {
     recordedUrl = url;
@@ -55,6 +56,7 @@ beforeEach(() => {
 
 afterEach(() => {
   delete process.env.APIFY_TOKEN;
+  delete process.env.SCRAPING_ENABLED;
 });
 
 test('isConfigured: false when APIFY_TOKEN missing', () => {
@@ -62,7 +64,7 @@ test('isConfigured: false when APIFY_TOKEN missing', () => {
   assert.equal(client.isConfigured(), false);
 });
 
-test('isConfigured: true when APIFY_TOKEN set', () => {
+test('isConfigured: true when APIFY_TOKEN set and scraping explicitly enabled', () => {
   const client = freshClient({ token: 'abc' });
   assert.equal(client.isConfigured(), true);
 });

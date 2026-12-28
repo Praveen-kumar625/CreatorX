@@ -8,7 +8,7 @@
  */
 
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import { api, auth } from './api/client';
+import { api } from './api/client';
 
 const STORAGE_KEY = 'CreatorX_current_workspace';
 const WorkspaceContext = createContext(null);
@@ -21,7 +21,6 @@ export function WorkspaceProvider({ children }) {
   const currentWorkspace = workspaces.find(w => w.id === currentId) || null;
 
   const refresh = useCallback(async () => {
-    if (!auth.getToken()) { setLoading(false); return; }
     try {
       const { workspaces: list = [] } = await api.listWorkspaces();
       setWorkspaces(list);

@@ -18,7 +18,7 @@ test('keywordToHashtags: drops empty segments and caps at 5', () => {
 
 test('keywordToHashtags: handles unicode (Chinese)', () => {
   // \p{L} matches Chinese characters; the hashtag scraper accepts them.
-  assert.deepEqual(keywordToHashtags(' '), ['']);
+  assert.deepEqual(keywordToHashtags('美食 探店'), ['美食探店']);
 });
 
 test('keywordToHashtags: returns empty for null/undefined', () => {
@@ -62,6 +62,7 @@ test('searchInstagramHashtag: returns error when APIFY_TOKEN missing', async () 
 test('searchInstagramHashtag: returns error when no usable hashtags', async () => {
   // Force-enable apify so the token check passes; mock the runActor.
   process.env.APIFY_TOKEN = 'test-token';
+  process.env.SCRAPING_ENABLED = 'true';
   delete require.cache[require.resolve('../apify-client')];
   delete require.cache[require.resolve('../instagram-discovery')];
   const { searchInstagramHashtag: fn } = require('../instagram-discovery');
@@ -70,4 +71,5 @@ test('searchInstagramHashtag: returns error when no usable hashtags', async () =
   assert.equal(r.success, false);
   assert.match(r.error, /usable hashtags/);
   delete process.env.APIFY_TOKEN;
+  delete process.env.SCRAPING_ENABLED;
 });

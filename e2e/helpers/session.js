@@ -1,7 +1,7 @@
 /**
  * Session + API helpers for the specs.
  *
- * The admin token is minted once in global-setup.js and persisted inside the
+ * The admin session cookie is minted once in global-setup.js and persisted inside the
  * Playwright storageState file; reading it back here avoids a second login
  * (the server rate-limits /api/auth/* to 10 requests per minute per IP).
  */
@@ -10,17 +10,18 @@ const fs = require('fs');
 
 const { STORAGE_STATE } = require('../env');
 
-function adminToken() {
+function sessionCookies() {
   const state = JSON.parse(fs.readFileSync(STORAGE_STATE, 'utf8'));
-  const origin = (state.origins || [])[0];
-  const entry = (origin?.localStorage || []).find(e => e.name === 'CreatorX_token');
-  if (!entry) throw new Error('admin token missing from storage state');
-  return entry.value;
+  const cookies = state.cookies || [];
+  if (!cookies.some(c => c.name === 'creatorx_session')) throw new Error('admin session cookie missing from storage state');
+  return cookies;
 }
-
 function authHeaders(workspaceId) {
+  const cookies = sessionCookies();
+  const csrf = cookies.find(c => c.name === 'creatorx_csrf')?.value || '';
   const headers = {
-    Authorization: `Bearer ${adminToken()}`,
+    Cookie: cookies.map(c => `${c.name}=${c.value}`).join('; '),
+    'X-CSRF-Token': csrf,
     'Content-Type': 'application/json',
   };
   if (workspaceId) headers['X-Workspace-Id'] = workspaceId;
@@ -35,4 +36,4 @@ async function json(response, what) {
   return response.json();
 }
 
-module.exports = { adminToken, authHeaders, json };
+module.exports = { sessionCookies, authHeaders, json };

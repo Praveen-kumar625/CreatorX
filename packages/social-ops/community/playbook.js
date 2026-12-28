@@ -5,7 +5,7 @@
  * account may post promotional content in a community (subreddit, Discord
  * server, forum) right now.
  *
- *   contribute first   >= 7 genuine contributions per promotion (7:1)
+ *   contribute first   ≥ 7 genuine contributions per promotion (7:1)
  *   disclose always    the post carries who you are
  *   respect the room   subreddit rules that forbid self-promotion win
  *   cool down          one promotion per community per N days
@@ -74,13 +74,14 @@ function assessCommunityRules(rules = []) {
 
 const DISCLOSURE_TEMPLATES = Object.freeze({
   en: (brand, role) => `(Disclosure: I ${role ? `am ${role} at` : 'work on'} ${brand}.)`,
+  zh: (brand, role) => `（利益相关：本人${role ? `是 ${brand} 的${role}` : `在 ${brand} 工作`}。）`,
 });
 
 /** Append a disclosure line if the text does not already carry one. */
 function buildDisclosedPost(text, { brand, role, locale = 'en' } = {}) {
   if (!brand) throw new Error('buildDisclosedPost: brand is required');
   const body = String(text || '');
-  if (new RegExp(`disclosure|${brand.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*(team|staff|employee)`, 'i').test(body)) return body;
+  if (new RegExp(`disclosure|利益相关|${brand.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*(team|staff|employee|员工|团队)`, 'i').test(body)) return body;
   const tpl = DISCLOSURE_TEMPLATES[locale] || DISCLOSURE_TEMPLATES.en;
   return `${body.trimEnd()}\n\n${tpl(brand, role)}`;
 }

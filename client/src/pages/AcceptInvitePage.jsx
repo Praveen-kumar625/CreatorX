@@ -70,11 +70,9 @@ export default function AcceptInvitePage() {
         return;
       }
       // AuthContext exposes a way to seed the session from a login response;
-      // fallback is to trigger a reload after persisting the token.
+      // the server set the HttpOnly session cookie.
       if (typeof setSessionFromApi === 'function') {
         setSessionFromApi(body);
-      } else if (body.token) {
-        localStorage.setItem('CreatorX_token', body.token);
       }
       window.location.hash = '#/';
       window.location.reload();

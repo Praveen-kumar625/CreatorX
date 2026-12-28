@@ -122,19 +122,62 @@ async function destroySession(token) {
   await exec('DELETE FROM sessions WHERE id = ? AND token_hash IS NULL', [token]);
 }
 
-// Middleware: extract user from Authorization header or cookie
+
+const SESSION_COOKIE = 'creatorx_session';
+const CSRF_COOKIE = 'creatorx_csrf';
+
+function parseCookies(req) {
+  const out = {};
+  for (const part of String(req?.headers?.cookie || '').split(';')) {
+    const i = part.indexOf('=');
+    if (i < 1) continue;
+    try { out[part.slice(0, i).trim()] = decodeURIComponent(part.slice(i + 1).trim()); } catch {}
+  }
+  return out;
+}
+function getRequestToken(req) {
+  const h = req?.headers?.authorization;
+  if (h && h.startsWith('Bearer ')) return { token: h.slice(7), source: 'bearer' };
+  const token = parseCookies(req)[SESSION_COOKIE];
+  return token ? { token, source: 'cookie' } : { token: null, source: null };
+}
+function isSecureRequest(req) {
+  return process.env.NODE_ENV === 'production' || req?.secure || String(req?.headers?.['x-forwarded-proto'] || '').split(',')[0].trim() === 'https';
+}
+function cookieValue(name, value, req, httpOnly) {
+  const parts = [`${name}=${encodeURIComponent(value)}`, 'Path=/', `Max-Age=${Math.floor(SESSION_MAX_AGE/1000)}`, 'SameSite=Lax'];
+  if (httpOnly) parts.push('HttpOnly');
+  if (isSecureRequest(req)) parts.push('Secure');
+  return parts.join('; ');
+}
+function setSessionCookies(res, token, req) {
+  const csrf = crypto.randomBytes(32).toString('hex');
+  res.setHeader('Set-Cookie', [cookieValue(SESSION_COOKIE, token, req, true), cookieValue(CSRF_COOKIE, csrf, req, false)]);
+  return csrf;
+}
+function clearSessionCookies(res, req) {
+  const base = `Path=/; Max-Age=0; SameSite=Lax${isSecureRequest(req) ? '; Secure' : ''}`;
+  res.setHeader('Set-Cookie', [`${SESSION_COOKIE}=; ${base}; HttpOnly`, `${CSRF_COOKIE}=; ${base}`]);
+}
+function csrfValid(req) {
+  const expected = parseCookies(req)[CSRF_COOKIE] || '';
+  const supplied = String(req?.headers?.['x-csrf-token'] || '');
+  if (!expected || expected.length !== supplied.length) return false;
+  return crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(supplied));
+}
+
+// Middleware: extract user from Authorization header or HttpOnly cookie
 async function authMiddleware(req, res, next) {
-  const authHeader = req.headers.authorization;
-  const token = authHeader && authHeader.startsWith('Bearer ') ? authHeader.slice(7) : null;
-  if (!token) {
-    return res.status(401).json({ error: 'Authentication required' });
+  const { token, source } = getRequestToken(req);
+  if (!token) return res.status(401).json({ error: 'Authentication required' });
+  if (source === 'cookie' && !['GET','HEAD','OPTIONS'].includes(req.method) && !csrfValid(req)) {
+    return res.status(403).json({ error: 'CSRF token required', code: 'CSRF_REQUIRED' });
   }
   try {
     const user = await getSession(token);
-    if (!user) {
-      return res.status(401).json({ error: 'Invalid or expired session' });
-    }
+    if (!user) return res.status(401).json({ error: 'Invalid or expired session' });
     req.user = user;
+    req.authSource = source;
     next();
   } catch (e) {
     return res.status(500).json({ error: 'Auth error: ' + e.message });
@@ -187,4 +230,4 @@ async function cleanupExpiredSessions() {
 // Run cleanup every hour
 setInterval(cleanupExpiredSessions, 60 * 60 * 1000).unref?.();
 
-module.exports = { authMiddleware, registerUser, loginUser, destroySession, getSession, cleanupExpiredSessions, createSession, hashSessionToken };
+module.exports = { authMiddleware, registerUser, loginUser, destroySession, getSession, cleanupExpiredSessions, createSession, hashSessionToken, parseCookies, getRequestToken, setSessionCookies, clearSessionCookies, csrfValid, SESSION_COOKIE, CSRF_COOKIE };
