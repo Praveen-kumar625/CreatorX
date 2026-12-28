@@ -1,3 +1,4 @@
+<!-- Author: Praveen Kumar Jayswal (CreatorX adaptations). Derived from the MIT-licensed InfluenceX project — see LICENSE and NOTICE.md. -->
 # CreatorX
 
 CreatorX is a self-hostable creator-marketing workspace for discovering
@@ -75,6 +76,10 @@ Important groups include:
 
 - Database: `DATABASE_URL`
 - Admin bootstrap: `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_NAME`
+- Registration: on a fresh deployment with zero users, the sign-in page
+  offers first-run setup and the first account becomes platform admin.
+  After that, signup is invite-only unless `ALLOW_PUBLIC_REGISTRATION=true`
+  is set for an open demo deployment.
 - Email: Resend and Gmail OAuth settings
 - Creator data: YouTube, Hunter, and Apify settings
 - AI providers: Anthropic, OpenAI, or Google settings

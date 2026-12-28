@@ -1,3 +1,4 @@
+/* Author: Praveen Kumar Jayswal (CreatorX adaptations). Derived from the MIT-licensed InfluenceX project — see LICENSE and NOTICE.md. */
 /**
  * Workspace context — keeps track of the user's current workspace and
  * propagates it to the API client via request interceptor (through the

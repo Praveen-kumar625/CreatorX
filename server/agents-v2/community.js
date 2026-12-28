@@ -1,3 +1,4 @@
+/* Author: Praveen Kumar Jayswal (CreatorX adaptations). Derived from the MIT-licensed InfluenceX project — see LICENSE and NOTICE.md. */
 /**
  * Community Agent — pulls mentions / comments / DMs into `inbox_messages`
  * and drafts replies that stay on-brand.

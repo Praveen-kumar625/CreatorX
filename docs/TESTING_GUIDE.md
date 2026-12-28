@@ -1,3 +1,4 @@
+<!-- Author: Praveen Kumar Jayswal (CreatorX adaptations). Derived from the MIT-licensed InfluenceX project — see LICENSE and NOTICE.md. -->
 # CreatorX 
 
 > ****： commit `4619956`（Sprint 2 — A/B winner UX + Hunter Email Finder + pgvector wiring）

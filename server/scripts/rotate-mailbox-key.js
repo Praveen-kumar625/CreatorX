@@ -1,3 +1,4 @@
+/* Author: Praveen Kumar Jayswal (CreatorX adaptations). Derived from the MIT-licensed InfluenceX project — see LICENSE and NOTICE.md. */
 #!/usr/bin/env node
 /**
  * Rotate the MAILBOX_ENCRYPTION_KEY used for at-rest credential encryption.

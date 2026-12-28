@@ -1,3 +1,4 @@
+<!-- Author: Praveen Kumar Jayswal (CreatorX adaptations). Derived from the MIT-licensed InfluenceX project — see LICENSE and NOTICE.md. -->
 # CreatorX Roadmap · 2026 Q2/Q3
 
 **Last reviewed:** 2026-04-25

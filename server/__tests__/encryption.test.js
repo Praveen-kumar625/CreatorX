@@ -1,3 +1,4 @@
+/* Author: Praveen Kumar Jayswal (CreatorX adaptations). Derived from the MIT-licensed InfluenceX project — see LICENSE and NOTICE.md. */
 /**
  * Tests for the consolidated crypto module (server/encryption.js) and the
  * platform-connection token helpers that sit on it.

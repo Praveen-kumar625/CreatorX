@@ -1,3 +1,4 @@
+<!-- Author: Praveen Kumar Jayswal (CreatorX adaptations). Derived from the MIT-licensed InfluenceX project — see LICENSE and NOTICE.md. -->
 # CreatorX  & （2026-04-24）
 
 > 。：、（UX）、（a11y）、、。「 →  →  → 」。

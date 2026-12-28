@@ -1,3 +1,4 @@
+/* Author: Praveen Kumar Jayswal (CreatorX adaptations). Derived from the MIT-licensed InfluenceX project — see LICENSE and NOTICE.md. */
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../AuthContext';
 import { useI18n } from '../i18n';
@@ -7,11 +8,14 @@ import FormField from '../components/FormField';
 // Login-only page. Account creation is invite-only — admins send invitation
 // links handled by AcceptInvitePage (/accept-invite?token=...).
 export default function AuthPage() {
-  const [form, setForm] = useState({ email: '', password: '' });
+  const [form, setForm] = useState({ name: '', email: '', password: '' });
+  const [setupRequired, setSetupRequired] = useState(false);
+  const [registrationOpen, setRegistrationOpen] = useState(false);
+  const [mode, setMode] = useState('login');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [googleConfigured, setGoogleConfigured] = useState(false);
-  const { login } = useAuth();
+  const { login, register } = useAuth();
   const { t } = useI18n();
 
   useEffect(() => {
@@ -22,6 +26,11 @@ export default function AuthPage() {
       history.replaceState(null, '', window.location.pathname);
     }
     fetch('/api/auth/google/status').then(r => r.json()).then(d => setGoogleConfigured(!!d.configured)).catch(() => {});
+    fetch('/api/auth/setup-status').then(r => r.json()).then(d => {
+      setSetupRequired(!!d.setupRequired);
+      setRegistrationOpen(!!d.registrationOpen);
+      if (d.setupRequired) setMode('register');
+    }).catch(() => {});
   }, [t]);
 
   const handleGoogleSignIn = async () => {
@@ -37,7 +46,8 @@ export default function AuthPage() {
     setError('');
     setLoading(true);
     try {
-      await login(form.email, form.password);
+      if (mode === 'register') await register(form.name, form.email, form.password);
+      else await login(form.email, form.password);
     } catch (e) {
       setError(e.message);
     }
@@ -88,7 +98,25 @@ export default function AuthPage() {
             </>
           )}
 
+          {setupRequired && (
+            <p style={{ fontSize: 13, color: 'var(--text-secondary)', textAlign: 'center', marginBottom: 16 }}>
+              Welcome to CreatorX. Create the first admin account to finish setup.
+            </p>
+          )}
           <form onSubmit={handleSubmit}>
+            {mode === 'register' && (
+              <FormField label="Name" required>
+                <input
+                  className="form-input"
+                  type="text"
+                  placeholder="Your name"
+                  value={form.name}
+                  onChange={e => setForm(f => ({ ...f, name: e.target.value }))}
+                  autoComplete="name"
+                  required
+                />
+              </FormField>
+            )}
             <FormField label={t('auth.email')} required>
               <input
                 className="form-input"
@@ -105,7 +133,7 @@ export default function AuthPage() {
                 placeholder={t('auth.password_placeholder')}
                 value={form.password}
                 onChange={e => setForm(f => ({ ...f, password: e.target.value }))}
-                autoComplete="current-password"
+                autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
                 required
               />
             </FormField>
@@ -118,7 +146,7 @@ export default function AuthPage() {
             )}
 
             <button type="submit" className="btn btn-primary auth-submit" disabled={loading}>
-              {loading ? t('auth.signing_in') : t('auth.sign_in')}
+              {loading ? t('auth.signing_in') : (mode === 'register' ? (setupRequired ? 'Create admin account' : 'Create account') : t('auth.sign_in'))}
             </button>
 
             <p style={{ fontSize: 12, textAlign: 'center', marginTop: 8 }}>
@@ -140,11 +168,24 @@ export default function AuthPage() {
             {t('auth.have_invite_code_btn')}
           </a>
 
-          <div className="auth-footer">
-            <p style={{ fontSize: 12, color: 'var(--text-muted)', textAlign: 'center', marginTop: 12 }}>
-              {t('auth.invite_only_note')}
+          {registrationOpen && !setupRequired && (
+            <p style={{ fontSize: 13, textAlign: 'center', marginTop: 16 }}>
+              <button
+                type="button"
+                onClick={() => { setMode(mode === 'register' ? 'login' : 'register'); setError(''); }}
+                style={{ background: 'none', border: 'none', color: 'var(--accent)', cursor: 'pointer', fontSize: 13 }}
+              >
+                {mode === 'register' ? 'Already have an account? Sign in' : 'New here? Create an account'}
+              </button>
             </p>
-          </div>
+          )}
+          {!registrationOpen && (
+            <div className="auth-footer">
+              <p style={{ fontSize: 12, color: 'var(--text-muted)', textAlign: 'center', marginTop: 12 }}>
+                {t('auth.invite_only_note')}
+              </p>
+            </div>
+          )}
         </div>
 
         <p className="auth-credit">{t('auth.powered_by')}</p>

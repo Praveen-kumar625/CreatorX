@@ -1,3 +1,4 @@
+/* Author: Praveen Kumar Jayswal (CreatorX adaptations). Derived from the MIT-licensed InfluenceX project — see LICENSE and NOTICE.md. */
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 

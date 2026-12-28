@@ -1,3 +1,4 @@
+/* Author: Praveen Kumar Jayswal (CreatorX adaptations). Derived from the MIT-licensed InfluenceX project — see LICENSE and NOTICE.md. */
 /**
  * KOL profile cache. Skips redundant Apify calls when the same `(platform,
  * username)` was scraped within the TTL window. Roadmap §4.4.

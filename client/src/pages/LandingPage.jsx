@@ -1,3 +1,4 @@
+/* Author: Praveen Kumar Jayswal (CreatorX adaptations). Derived from the MIT-licensed InfluenceX project — see LICENSE and NOTICE.md. */
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { useI18n } from '../i18n';
@@ -32,7 +33,7 @@ export default function LandingPage() {
           }}>CreatorX</h1>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          <a href="https://github.com/oratis/CreatorX" target="_blank" rel="noopener noreferrer" style={{ fontSize: 13, color: 'var(--text-secondary)', textDecoration: 'none' }}>{t('landing.github')}</a>
+          <a href="https://github.com/Praveen-kumar625/CreatorX" target="_blank" rel="noopener noreferrer" style={{ fontSize: 13, color: 'var(--text-secondary)', textDecoration: 'none' }}>{t('landing.github')}</a>
           <a href="/api/docs" target="_blank" rel="noopener noreferrer" style={{ fontSize: 13, color: 'var(--text-secondary)', textDecoration: 'none' }}>{t('landing.api_docs')}</a>
           <Link to="/login" className="btn btn-secondary btn-sm">{t('auth.sign_in')}</Link>
           <Link to="/signup" className="btn btn-primary btn-sm">{t('landing.signup_with_code')}</Link>
@@ -64,7 +65,7 @@ export default function LandingPage() {
           <Link to="/login" className="btn btn-primary" style={{ fontSize: 16, padding: '14px 28px' }}>
             {t('auth.sign_in')}
           </Link>
-          <a href="https://github.com/oratis/CreatorX" target="_blank" rel="noopener noreferrer" className="btn btn-secondary" style={{ fontSize: 16, padding: '14px 28px' }}>
+          <a href="https://github.com/Praveen-kumar625/CreatorX" target="_blank" rel="noopener noreferrer" className="btn btn-secondary" style={{ fontSize: 16, padding: '14px 28px' }}>
             {t('landing.star_on_github')}
           </a>
         </div>
@@ -129,7 +130,7 @@ export default function LandingPage() {
         textAlign: 'center', color: 'var(--text-muted)', fontSize: 13,
       }}>
         <div style={{ marginBottom: 10 }}>
-          <a href="https://github.com/oratis/CreatorX" target="_blank" rel="noopener noreferrer" style={{ color: 'var(--text-secondary)', textDecoration: 'none', marginRight: 16 }}>{t('landing.github')}</a>
+          <a href="https://github.com/Praveen-kumar625/CreatorX" target="_blank" rel="noopener noreferrer" style={{ color: 'var(--text-secondary)', textDecoration: 'none', marginRight: 16 }}>{t('landing.github')}</a>
           <a href="/api/docs" target="_blank" rel="noopener noreferrer" style={{ color: 'var(--text-secondary)', textDecoration: 'none', marginRight: 16 }}>{t('landing.api_docs')}</a>
           <a href="mailto:contact@CreatorXes.com" style={{ color: 'var(--text-secondary)', textDecoration: 'none' }}>{t('landing.contact')}</a>
         </div>

@@ -1,3 +1,4 @@
+/* Author: Praveen Kumar Jayswal (CreatorX adaptations). Derived from the MIT-licensed InfluenceX project — see LICENSE and NOTICE.md. */
 /**
  * KOL-Outreach Agent — wraps the existing KOL contact + email-generation
  * flow so Conductor can plan around it.

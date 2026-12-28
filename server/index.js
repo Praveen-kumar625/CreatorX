@@ -1,3 +1,4 @@
+/* Author: Praveen Kumar Jayswal (CreatorX adaptations). Derived from the MIT-licensed InfluenceX project — see LICENSE and NOTICE.md. */
 require('dotenv').config({ path: require('path').join(__dirname, '..', '.env') });
 
 // OpenTelemetry must initialize FIRST so its auto-instrumentation can patch
@@ -286,17 +287,58 @@ const sendEmailWorkspaceLimiter = rateLimit({
 
 // ==================== Auth API ====================
 
-// Public /api/auth/register without an invite code is intentionally removed —
-// the platform is invite-only. Two valid signup paths exist:
-//   1) POST /api/auth/register-with-code  — uses an admin-generated invite code
-//   2) POST /api/invitations/:token/accept — uses a per-email invitation link
-// The 410 Gone status makes it explicit to any old client code (or probe)
-// that the legacy endpoint is dead.
-app.post(`${BASE_PATH}/api/auth/register`, (req, res) => {
-  res.status(410).json({
-    error: 'Public registration is disabled. Use an invite code at /signup or ask a workspace admin for an invite link.',
-    code: 'REGISTRATION_DISABLED',
-  });
+// Registration policy:
+//   - First run (zero users): open, and the first account becomes platform
+//     admin. Without this a fresh deployment is a dead end — invite-only
+//     signup with nobody able to issue the first invite.
+//   - ALLOW_PUBLIC_REGISTRATION=true: open for everyone (demo deployments).
+//   - Otherwise invite-only: register-with-code or an invitation link.
+async function registrationState() {
+  const row = await queryOne('SELECT COUNT(*) as count FROM users');
+  const userCount = parseInt(row?.count, 10) || 0;
+  const setupRequired = userCount === 0;
+  const registrationOpen = setupRequired || process.env.ALLOW_PUBLIC_REGISTRATION === 'true';
+  return { setupRequired, registrationOpen };
+}
+
+app.get(`${BASE_PATH}/api/auth/setup-status`, async (req, res) => {
+  try {
+    res.json(await registrationState());
+  } catch (e) {
+    res.status(500).json({ error: safeError(e) });
+  }
+});
+
+app.post(`${BASE_PATH}/api/auth/register`, authLimiter, async (req, res) => {
+  try {
+    const { setupRequired, registrationOpen } = await registrationState();
+    if (!registrationOpen) {
+      return res.status(410).json({
+        error: 'Public registration is disabled. Use an invite code at /signup or ask a workspace admin for an invite link.',
+        code: 'REGISTRATION_DISABLED',
+      });
+    }
+    const { email, password, name } = req.body || {};
+    if (!email || !password) return res.status(400).json({ error: 'Email and password are required' });
+    if (password.length < 6) return res.status(400).json({ error: 'Password must be at least 6 characters' });
+    const dup = await queryOne('SELECT id FROM users WHERE LOWER(email) = LOWER(?)', [email]);
+    if (dup) return res.status(409).json({ error: 'An account with this email already exists — log in instead', code: 'EMAIL_EXISTS' });
+
+    const created = await registerUser(email, password, name || email.split('@')[0]);
+    if (created.error) return res.status(400).json({ error: created.error });
+    if (setupRequired) {
+      await exec('UPDATE users SET role = ? WHERE id = ?', ['admin', created.id]);
+    }
+    await ensureUserHasWorkspace(created.id, name || email);
+    const login = await loginUser(email, password);
+    if (login.error) return res.status(201).json({ user: created, setupRequired });
+    const workspaces = await listUserWorkspaces(login.user.id);
+    setSessionCookies(res, login.token, req);
+    const { token: _sessionToken, ...safeLogin } = login;
+    res.status(201).json({ ...safeLogin, workspaces, currentWorkspaceId: workspaces[0]?.id || null, setupRequired });
+  } catch (e) {
+    res.status(500).json({ error: safeError(e) });
+  }
 });
 
 app.post(`${BASE_PATH}/api/auth/login`, authLimiter, async (req, res) => {

@@ -1,3 +1,4 @@
+/* Author: Praveen Kumar Jayswal (CreatorX adaptations). Derived from the MIT-licensed InfluenceX project — see LICENSE and NOTICE.md. */
 /**
  * apify/instagram-profile-scraper — fetches a single IG user's profile.
  * Pricing: ~$2.30 per 1000 profiles.

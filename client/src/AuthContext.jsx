@@ -1,3 +1,4 @@
+/* Author: Praveen Kumar Jayswal (CreatorX adaptations). Derived from the MIT-licensed InfluenceX project — see LICENSE and NOTICE.md. */
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { auth } from './api/client';
 import * as sentry from './sentry';
@@ -30,6 +31,12 @@ export function AuthProvider({ children }) {
     return result;
   };
 
+  const register = async (name, email, password) => {
+    const result = await auth.register({ name, email, password });
+    setUser(result.user);
+    return result;
+  };
+
   // Seed user state from an auto-login response; the session cookie was
   // already set by the server response.
   const setSessionFromApi = (result) => {
@@ -42,7 +49,7 @@ export function AuthProvider({ children }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, logout, setSessionFromApi }}>
+    <AuthContext.Provider value={{ user, loading, login, register, logout, setSessionFromApi }}>
       {children}
     </AuthContext.Provider>
   );

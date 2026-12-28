@@ -1,3 +1,4 @@
+/* Author: Praveen Kumar Jayswal (CreatorX adaptations). Derived from the MIT-licensed InfluenceX project — see LICENSE and NOTICE.md. */
 /**
  * apify/instagram-hashtag-scraper — finds posts under a hashtag, used for
  * discovery. Returns posts with author info we use to surface candidate KOLs.

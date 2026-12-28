@@ -1,3 +1,4 @@
+<!-- Author: Praveen Kumar Jayswal (CreatorX adaptations). Derived from the MIT-licensed InfluenceX project — see LICENSE and NOTICE.md. -->
 # CreatorX → AI Content Marketing Agents Platform
 
 **Roadmap & Product Design · 2026 Q2 pivot**

@@ -1,3 +1,4 @@
+<!-- Author: Praveen Kumar Jayswal (CreatorX adaptations). Derived from the MIT-licensed InfluenceX project — see LICENSE and NOTICE.md. -->
 # CreatorX  · 2026-08
 
 **:** [E2E_REVIEW_2026-08.md](./E2E_REVIEW_2026-08.md)（ e2e review，HEAD `ce5977a`）

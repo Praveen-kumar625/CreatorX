@@ -1,3 +1,4 @@
+<!-- Author: Praveen Kumar Jayswal (CreatorX adaptations). Derived from the MIT-licensed InfluenceX project — see LICENSE and NOTICE.md. -->
 # Plugin API Spec — v0 (internal)
 
 > **Status**: internal-only spec. Not exposed to third parties yet. Sprint Q2

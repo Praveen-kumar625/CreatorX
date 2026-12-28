@@ -1,3 +1,4 @@
+/* Author: Praveen Kumar Jayswal (CreatorX adaptations). Derived from the MIT-licensed InfluenceX project — see LICENSE and NOTICE.md. */
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');

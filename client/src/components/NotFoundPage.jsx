@@ -1,3 +1,4 @@
+/* Author: Praveen Kumar Jayswal (CreatorX adaptations). Derived from the MIT-licensed InfluenceX project — see LICENSE and NOTICE.md. */
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useI18n } from '../i18n';

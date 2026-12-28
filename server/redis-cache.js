@@ -1,3 +1,4 @@
+/* Author: Praveen Kumar Jayswal (CreatorX adaptations). Derived from the MIT-licensed InfluenceX project — see LICENSE and NOTICE.md. */
 /**
  * Redis-backed cache. API-compatible with `./cache.js`'s in-memory cache so
  * callers don't need to know which backend is running.

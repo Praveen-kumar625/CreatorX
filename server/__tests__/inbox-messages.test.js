@@ -1,3 +1,4 @@
+/* Author: Praveen Kumar Jayswal (CreatorX adaptations). Derived from the MIT-licensed InfluenceX project — see LICENSE and NOTICE.md. */
 /**
  * Integration tests for the inbox_messages migration + workspace-scope lint.
  * We don't spin up express — instead we verify the schema exists after

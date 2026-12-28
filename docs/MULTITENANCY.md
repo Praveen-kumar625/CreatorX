@@ -1,3 +1,4 @@
+<!-- Author: Praveen Kumar Jayswal (CreatorX adaptations). Derived from the MIT-licensed InfluenceX project — see LICENSE and NOTICE.md. -->
 # Multi-tenancy design & migration plan
 
 **Decision:** Multi-tenancy ships in **Phase A, week 1**. Every table in the v2 data model — existing and new — carries a `workspace_id`. Every query is scoped.

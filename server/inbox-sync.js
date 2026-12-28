@@ -1,3 +1,4 @@
+/* Author: Praveen Kumar Jayswal (CreatorX adaptations). Derived from the MIT-licensed InfluenceX project — see LICENSE and NOTICE.md. */
 /**
  * Inbox auto-sync — periodically harvest comments from connected Instagram /
  * TikTok accounts and stash them in `inbox_messages` so users don't have to

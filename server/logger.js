@@ -1,3 +1,4 @@
+/* Author: Praveen Kumar Jayswal (CreatorX adaptations). Derived from the MIT-licensed InfluenceX project — see LICENSE and NOTICE.md. */
 /**
  * Minimal structured logger. Thin wrapper over console so we can:
  *   - filter by level via LOG_LEVEL env (debug|info|warn|error; default info)

@@ -1,3 +1,4 @@
+# Author: Praveen Kumar Jayswal (CreatorX adaptations). Derived from the MIT-licensed InfluenceX project — see LICENSE and NOTICE.md.
 # Dependencies. No trailing slash: with one, the pattern matches only real
 # directories, so a `node_modules` SYMLINK (what you get when sharing installs
 # between git worktrees) slips past it and can be committed — see the

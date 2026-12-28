@@ -1,3 +1,4 @@
+<!-- Author: Praveen Kumar Jayswal (CreatorX adaptations). Derived from the MIT-licensed InfluenceX project — see LICENSE and NOTICE.md. -->
 # （`packages/social-ops`）
 
 > ****：✅ v0.1 （2026-09-08）· 54  ·  X / IG / YouTube / TikTok / Reddit 

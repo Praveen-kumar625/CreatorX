@@ -1,3 +1,4 @@
+/* Author: Praveen Kumar Jayswal (CreatorX adaptations). Derived from the MIT-licensed InfluenceX project — see LICENSE and NOTICE.md. */
 /**
  * RBAC route-wiring regression tests (audit S-6).
  *
@@ -178,7 +179,7 @@ const UNGATED_ALLOWLIST = new Set([
   // Not under /api, or spec/doc endpoints
   'GET /metrics', 'GET /api/openapi.json', 'GET /api/docs',
   // Auth + signup: unauthenticated by definition, rate-limited instead
-  'POST /api/auth/register', 'POST /api/auth/login', 'POST /api/auth/forgot-password',
+  'POST /api/auth/register', 'POST /api/auth/login', 'GET /api/auth/setup-status', 'POST /api/auth/forgot-password',
   'POST /api/auth/reset-password', 'POST /api/auth/logout', 'GET /api/auth/me',
   'GET /api/auth/google/init', 'GET /api/auth/google/callback', 'GET /api/auth/google/status',
   'GET /api/auth/workspaces', 'GET /api/auth/permissions', 'GET /api/auth/roles',

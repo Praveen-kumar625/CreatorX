@@ -1,3 +1,4 @@
+<!-- Author: Praveen Kumar Jayswal (CreatorX adaptations). Derived from the MIT-licensed InfluenceX project — see LICENSE and NOTICE.md. -->
 # CreatorX UX （ + ）
 
 > ****： [TESTING_GUIDE.md](TESTING_GUIDE.md) + [USER_MANUAL.md](USER_MANUAL.md) + 。

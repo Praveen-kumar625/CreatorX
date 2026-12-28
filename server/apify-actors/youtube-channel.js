@@ -1,3 +1,4 @@
+/* Author: Praveen Kumar Jayswal (CreatorX adaptations). Derived from the MIT-licensed InfluenceX project — see LICENSE and NOTICE.md. */
 /**
  * apify/youtube-channel-scraper — channel-level data when YT Data API quota is
  * exhausted or unavailable. Currently we prefer the official API (free, fast),

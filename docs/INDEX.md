@@ -1,3 +1,4 @@
+<!-- Author: Praveen Kumar Jayswal (CreatorX adaptations). Derived from the MIT-licensed InfluenceX project — see LICENSE and NOTICE.md. -->
 # Documentation Index
 
 Canonical entry points: [../README.md](../README.md), [../SECURITY.md](../SECURITY.md), [../NOTICE.md](../NOTICE.md), [AUTH_AND_SECRETS.md](AUTH_AND_SECRETS.md).

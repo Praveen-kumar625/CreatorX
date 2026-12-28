@@ -1,3 +1,4 @@
+/* Author: Praveen Kumar Jayswal (CreatorX adaptations). Derived from the MIT-licensed InfluenceX project — see LICENSE and NOTICE.md. */
 /**
  * Creator Marketplace — the shared, cross-workspace creator catalog
  * (roadmap D2, docs/ROADMAP_2026-Q2.md).
