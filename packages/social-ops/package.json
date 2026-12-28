@@ -1,0 +1,15 @@
+{
+  "name": "@CreatorX/social-ops",
+  "version": "0.1.0",
+  "description": "Credential-free social operations capability layer: capability matrix, OAuth helpers, platform adaptation, connectors, content pipeline, EDM compliance, and community/matrix policies.",
+  "main": "index.js",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/oratis/CreatorX.git",
+    "directory": "packages/social-ops"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
