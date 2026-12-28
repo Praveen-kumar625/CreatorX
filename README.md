@@ -4,9 +4,7 @@
 CreatorX is a self-hostable creator-marketing workspace for discovering
 creators, organising campaigns and outreach, and reviewing campaign results.
 
-> CreatorX is derived from the MIT-licensed
-> [InfluenceX](https://github.com/oratis/influencex) project. See `LICENSE`
-> and `NOTICE.md` for attribution and licence terms.
+
 
 ## Features
 
@@ -140,8 +138,4 @@ CreatorX is a derivative learning and development codebase, adapted and
 repaired locally. It must be described honestly as derived from InfluenceX;
 it is not an original EnCode submission in its present form.
 
-## Licence and attribution
 
-CreatorX is derived from InfluenceX by oratis and is distributed under the
-MIT License. The complete upstream copyright and permission notices are in
-`LICENSE`. Additional attribution is recorded in `NOTICE.md`.
