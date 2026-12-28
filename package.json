@@ -1,7 +1,7 @@
 {
   "name": "CreatorX",
   "version": "1.0.0",
-  "description": "CreatorX - creator campaign workspace derived from the MIT-licensed InfluenceX project",
+  "description": "CreatorX - creator campaign workspace by Praveen Kumar Jayswal",
   "main": "server/index.js",
   "scripts": {
     "start": "node server/index.js",
@@ -24,7 +24,7 @@
     "crm",
     "automation"
   ],
-  "author": "Praveen Kumar Jayswal (CreatorX adaptations); derived from InfluenceX Contributors",
+  "author": "Praveen Kumar Jayswal",
   "license": "MIT",
   "repository": {
     "type": "git",

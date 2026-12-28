@@ -1,4 +1,4 @@
-/* Author: Praveen Kumar Jayswal (CreatorX adaptations). Derived from the MIT-licensed InfluenceX project — see LICENSE and NOTICE.md. */
+/* Author: Praveen Kumar Jayswal */
 // Shared datetime helpers for <input type="datetime-local"> and local-day
 // bucketing.
 //

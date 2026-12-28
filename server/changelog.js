@@ -1,6 +1,6 @@
-/* Author: Praveen Kumar Jayswal (CreatorX adaptations). Derived from the MIT-licensed InfluenceX project — see LICENSE and NOTICE.md. */
+/* Author: Praveen Kumar Jayswal */
 /**
- * Changelog parser. Reads docs/CHANGELOG.md and returns structured entries.
+ * Changelog parser. Reads server/CHANGELOG.md and returns structured entries.
  *
  * Format expected:
  *   ## YYYY-MM-DD — codename
@@ -19,7 +19,7 @@
 const fs = require('fs');
 const path = require('path');
 
-const CHANGELOG_PATH = path.join(__dirname, '..', 'docs', 'CHANGELOG.md');
+const CHANGELOG_PATH = path.join(__dirname, 'CHANGELOG.md');
 const CACHE_TTL_MS = 60_000;
 
 let _cache = null;

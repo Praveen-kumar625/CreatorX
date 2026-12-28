@@ -1,4 +1,4 @@
-/* Author: Praveen Kumar Jayswal (CreatorX adaptations). Derived from the MIT-licensed InfluenceX project — see LICENSE and NOTICE.md. */
+/* Author: Praveen Kumar Jayswal */
 /**
  * RFC822 message-building tests for server/mailbox-oauth-gmail.js.
  *

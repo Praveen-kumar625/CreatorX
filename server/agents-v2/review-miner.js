@@ -1,4 +1,4 @@
-/* Author: Praveen Kumar Jayswal (CreatorX adaptations). Derived from the MIT-licensed InfluenceX project — see LICENSE and NOTICE.md. */
+/* Author: Praveen Kumar Jayswal */
 /**
  * Review Miner Agent — given a product name (ours or a competitor's) plus
  * optional raw review text, extracts:

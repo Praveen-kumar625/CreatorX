@@ -1,4 +1,4 @@
-/* Author: Praveen Kumar Jayswal (CreatorX adaptations). Derived from the MIT-licensed InfluenceX project — see LICENSE and NOTICE.md. */
+/* Author: Praveen Kumar Jayswal */
 /**
  * Connector behaviour with a scripted fetch: request shaping per platform,
  * fail-fast validation with NO network, status classification, and the

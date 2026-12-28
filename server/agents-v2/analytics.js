@@ -1,4 +1,4 @@
-/* Author: Praveen Kumar Jayswal (CreatorX adaptations). Derived from the MIT-licensed InfluenceX project — see LICENSE and NOTICE.md. */
+/* Author: Praveen Kumar Jayswal */
 /**
  * Analytics Agent — interprets aggregated workspace metrics and emits
  * actionable insights (what's working, what's underperforming, anomalies)

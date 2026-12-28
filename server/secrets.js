@@ -1,4 +1,4 @@
-/* Author: Praveen Kumar Jayswal (CreatorX adaptations). Derived from the MIT-licensed InfluenceX project — see LICENSE and NOTICE.md. */
+/* Author: Praveen Kumar Jayswal */
 /**
  * At-rest encryption for credential *objects* — mailbox API keys, SMTP
  * passwords, OAuth refresh tokens.

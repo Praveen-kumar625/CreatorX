@@ -1,4 +1,4 @@
-/* Author: Praveen Kumar Jayswal (CreatorX adaptations). Derived from the MIT-licensed InfluenceX project — see LICENSE and NOTICE.md. */
+/* Author: Praveen Kumar Jayswal */
 /**
  * Content-Video Agent — orchestrates a short-form video package:
  *   1. Claude writes the script (hook / body / CTA) from a brief

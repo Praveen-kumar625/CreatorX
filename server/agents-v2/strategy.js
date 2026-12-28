@@ -1,4 +1,4 @@
-/* Author: Praveen Kumar Jayswal (CreatorX adaptations). Derived from the MIT-licensed InfluenceX project — see LICENSE and NOTICE.md. */
+/* Author: Praveen Kumar Jayswal */
 /**
  * Strategy Agent — given a brand's description, produces:
  *   - ICP (Ideal Customer Profile): demographics, psychographics, channels

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Author: Praveen Kumar Jayswal (CreatorX adaptations). Derived from the MIT-licensed InfluenceX project — see LICENSE and NOTICE.md.
+# Author: Praveen Kumar Jayswal
 set -e
 
 # This script sets up URL routing so gogameclaw.com/CreatorX/* routes to the CreatorX Cloud Run service

@@ -1,4 +1,4 @@
-/* Author: Praveen Kumar Jayswal (CreatorX adaptations). Derived from the MIT-licensed InfluenceX project — see LICENSE and NOTICE.md. */
+/* Author: Praveen Kumar Jayswal */
 /**
  * Simple forward-only migration framework.
  *
@@ -888,7 +888,7 @@ const MIGRATIONS = [
 
   {
     id: '2026-08-09-workspace-id-not-null',
-    description: 'Enforce workspace_id NOT NULL on multi-tenant tables (Postgres only; per-table, skipped when orphan rows exist). Closes the gap that let NULL-workspace rows be written silently — see docs/MULTITENANCY.md §2.',
+    description: 'Enforce workspace_id NOT NULL on multi-tenant tables (Postgres only; per-table, skipped when orphan rows exist). Closes the gap that let NULL-workspace rows be written silently — see the design notes §2.',
     up: async ({ exec, query, usePostgres }) => {
       // SQLite has no ALTER COLUMN ... SET NOT NULL; enforcing it there would
       // mean a full table rebuild (create/copy/drop/rename) per table, which

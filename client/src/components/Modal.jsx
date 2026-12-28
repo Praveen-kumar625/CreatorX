@@ -1,9 +1,9 @@
-/* Author: Praveen Kumar Jayswal (CreatorX adaptations). Derived from the MIT-licensed InfluenceX project — see LICENSE and NOTICE.md. */
+/* Author: Praveen Kumar Jayswal */
 import React, { useEffect, useRef } from 'react';
 
 /**
  * Modal / Drawer primitives — the single implementation of the dialog contract
- * described in docs/design.md §8.3 / §10.3.
+ * described in the design notes §8.3 / §10.3.
  *
  * The contract (previously only honoured by ConfirmDialog, hand-rolled and
  * skipped by 8+ other modals):

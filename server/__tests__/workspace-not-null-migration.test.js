@@ -1,9 +1,9 @@
-/* Author: Praveen Kumar Jayswal (CreatorX adaptations). Derived from the MIT-licensed InfluenceX project — see LICENSE and NOTICE.md. */
+/* Author: Praveen Kumar Jayswal */
 /**
  * Tests for the workspace_id NOT NULL migration and the demo seeder.
  *
  * Background: every workspace_id column was left nullable after the
- * multitenancy migration (docs/MULTITENANCY.md §2's tightening step was
+ * multitenancy migration (the design notes §2's tightening step was
  * never executed). That is what let runPipeline write invisible
  * NULL-workspace kol_database rows for months without anyone noticing —
  * scoped reads simply skip them, so nothing ever looked broken.

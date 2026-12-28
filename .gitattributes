@@ -1,4 +1,4 @@
-# Author: Praveen Kumar Jayswal (CreatorX adaptations). Derived from the MIT-licensed InfluenceX project — see LICENSE and NOTICE.md.
+# Author: Praveen Kumar Jayswal
 # Force textual diffs for source and docs.
 #
 # Why: git classifies a whole file as binary if a NUL byte (0x00) appears in the

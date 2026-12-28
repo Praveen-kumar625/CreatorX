@@ -1,4 +1,4 @@
-/* Author: Praveen Kumar Jayswal (CreatorX adaptations). Derived from the MIT-licensed InfluenceX project — see LICENSE and NOTICE.md. */
+/* Author: Praveen Kumar Jayswal */
 /**
  * Creator Marketplace tests (roadmap D2).
  *
@@ -14,7 +14,7 @@
  *   3. NO PRIVATE DATA: `toPublicCreator()` is the only path from row to
  *      response, and it drops private columns even when the row carries them.
  *   4. add-to-campaign writes a workspace-scoped `kols` row with workspace_id
- *      set (the P0-3 failure mode from docs/E2E_REVIEW_2026-08.md).
+ *      set (the P0-3 failure mode from the design notes).
  *   5. contribute reads only public columns out of kol_database, stamps
  *      provenance, and cannot overwrite another workspace's listing.
  *

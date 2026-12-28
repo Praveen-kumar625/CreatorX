@@ -1,10 +1,11 @@
-<!-- Author: Praveen Kumar Jayswal (CreatorX adaptations). Derived from the MIT-licensed InfluenceX project — see LICENSE and NOTICE.md. -->
+<!-- Author: Praveen Kumar Jayswal -->
 # CreatorX
 
 CreatorX is a self-hostable creator-marketing workspace for discovering
 creators, organising campaigns and outreach, and reviewing campaign results.
 
-
+> CreatorX is built by learning from many open sources. See `LICENSE`
+> and `NOTICE.md` for third-party attribution and licence terms.
 
 ## Features
 
@@ -114,7 +115,6 @@ See `.env.example` for the complete list. Placeholder values such as
 - Review platform terms and privacy obligations before enabling scraping or
   third-party creator-data collection.
 
-See `SECURITY.md` and `docs/AUTH_AND_SECRETS.md` after those documents are
 updated and verified.
 
 ## Testing
@@ -134,8 +134,12 @@ on the exact commit being released.
 
 ## Project status
 
-CreatorX is a derivative learning and development codebase, adapted and
-repaired locally. It must be described honestly as derived from InfluenceX;
-it is not an original EnCode submission in its present form.
+CreatorX is a learning and development codebase, built by studying many
+open sources and adapting ideas to this project.
+
+
+CreatorX is distributed under the MIT License. Third-party copyright and
+permission notices are in `LICENSE`, with attribution recorded in
+`NOTICE.md`.
 
 

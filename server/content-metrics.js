@@ -1,4 +1,4 @@
-/* Author: Praveen Kumar Jayswal (CreatorX adaptations). Derived from the MIT-licensed InfluenceX project — see LICENSE and NOTICE.md. */
+/* Author: Praveen Kumar Jayswal */
 /**
  * Data Agent - scrapes engagement data from published content URLs
  * YouTube: uses Data API v3 for video statistics (including Shorts)

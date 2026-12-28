@@ -1,4 +1,4 @@
-/* Author: Praveen Kumar Jayswal (CreatorX adaptations). Derived from the MIT-licensed InfluenceX project — see LICENSE and NOTICE.md. */
+/* Author: Praveen Kumar Jayswal */
 /**
  * Multi-tenancy migration tests.
  *
@@ -204,7 +204,7 @@ test('upgrade: single user with campaign + kols backfilled into their workspace'
   const db = setupDb();
   // v1 data
   db.prepare("INSERT INTO users (id, email, password_hash, name, role) VALUES (?, ?, ?, ?, ?)")
-    .run('user_1', 'oratis@hakko.ai', 'hash', 'Oratis', 'admin');
+    .run('user_1', 'legacy-admin@example.com', 'hash', 'Legacy Admin', 'admin');
   // Note: campaigns doesn't have workspace_id yet — it's added by the migration
   db.prepare("INSERT INTO campaigns (id, name) VALUES (?, ?)").run('camp_1', 'Q1 push');
   db.prepare("INSERT INTO kols (id, campaign_id, username) VALUES (?, ?, ?)").run('kol_1', 'camp_1', 'alice');

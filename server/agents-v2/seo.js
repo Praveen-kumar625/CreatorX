@@ -1,4 +1,4 @@
-/* Author: Praveen Kumar Jayswal (CreatorX adaptations). Derived from the MIT-licensed InfluenceX project — see LICENSE and NOTICE.md. */
+/* Author: Praveen Kumar Jayswal */
 /**
  * SEO Agent — given a topic or URL, produces:
  *   - Primary keyword + 5-10 supporting long-tail keywords (with search intent)

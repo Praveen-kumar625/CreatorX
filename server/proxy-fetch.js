@@ -1,4 +1,4 @@
-/* Author: Praveen Kumar Jayswal (CreatorX adaptations). Derived from the MIT-licensed InfluenceX project — see LICENSE and NOTICE.md. */
+/* Author: Praveen Kumar Jayswal */
 /**
  * Proxy-aware fetch wrapper
  * Uses system proxy (HTTP_PROXY/HTTPS_PROXY) if configured

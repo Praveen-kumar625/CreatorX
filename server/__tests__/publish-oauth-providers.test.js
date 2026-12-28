@@ -1,4 +1,4 @@
-/* Author: Praveen Kumar Jayswal (CreatorX adaptations). Derived from the MIT-licensed InfluenceX project — see LICENSE and NOTICE.md. */
+/* Author: Praveen Kumar Jayswal */
 /**
  * Coverage for the TikTok / Threads / Facebook / Pinterest / Reddit OAuth
  * providers. We verify registry shape, authorize-URL composition (including

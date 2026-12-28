@@ -1,4 +1,4 @@
-/* Author: Praveen Kumar Jayswal (CreatorX adaptations). Derived from the MIT-licensed InfluenceX project — see LICENSE and NOTICE.md. */
+/* Author: Praveen Kumar Jayswal */
 require('dotenv').config({ path: require('path').join(__dirname, '..', '.env') });
 
 // OpenTelemetry must initialize FIRST so its auto-instrumentation can patch
@@ -5336,7 +5336,7 @@ app.get(`${BASE_PATH}/api/marketplace/creators`, rbac.requirePermission('kol.rea
 
 // Copy a catalog listing into one of the caller's own campaigns.
 // Workspace-scoped WRITE: the campaign must belong to the caller's workspace
-// and the new kols row carries workspace_id (P0-3, docs/E2E_REVIEW_2026-08.md).
+// and the new kols row carries workspace_id (P0-3, the design notes).
 app.post(`${BASE_PATH}/api/marketplace/creators/:id/add-to-campaign`, rbac.requirePermission('kol.create'), async (req, res) => {
   try {
     const campaignId = req.body?.campaign_id;
@@ -6590,7 +6590,7 @@ function detectCategoryForDiscovery(text) {
   return best.name;
 }
 
-// Public: changelog entries parsed from docs/CHANGELOG.md. No auth so
+// Public: changelog entries parsed from server/CHANGELOG.md. No auth so
 // landing-page visitors can read release notes too. Cached 60s in-process
 // — see server/changelog.js.
 app.get(`${BASE_PATH}/api/changelog`, async (req, res) => {

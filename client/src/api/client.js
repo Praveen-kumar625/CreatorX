@@ -1,4 +1,4 @@
-/* Author: Praveen Kumar Jayswal (CreatorX adaptations). Derived from the MIT-licensed InfluenceX project — see LICENSE and NOTICE.md. */
+/* Author: Praveen Kumar Jayswal */
 // API base path. Defaults to /api for root-hosted deploys (CreatorXes.com).
 // Override via VITE_API_BASE at build time if serving under a sub-path.
 const BASE = import.meta.env.VITE_API_BASE || '/api';

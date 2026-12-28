@@ -1,4 +1,4 @@
-/* Author: Praveen Kumar Jayswal (CreatorX adaptations). Derived from the MIT-licensed InfluenceX project — see LICENSE and NOTICE.md. */
+/* Author: Praveen Kumar Jayswal */
 'use strict';
 
 /**
@@ -6,7 +6,7 @@
  * per-platform adaptation → vocabulary gate → package.
  *
  * The LLM and the image generator are INJECTED (`deps.llm.complete`,
- * `deps.imageGen`) so the same pipeline runs inside InfluenceX (its own
+ * `deps.imageGen`) so the same pipeline runs inside CreatorX (its own
  * multi-provider router) and inside a host that brings its own models. No
  * provider SDK, no API key, no network call is made by this file itself.
  *

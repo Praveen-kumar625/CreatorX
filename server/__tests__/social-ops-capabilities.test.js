@@ -1,4 +1,4 @@
-/* Author: Praveen Kumar Jayswal (CreatorX adaptations). Derived from the MIT-licensed InfluenceX project — see LICENSE and NOTICE.md. */
+/* Author: Praveen Kumar Jayswal */
 /**
  * Capability matrix + manifest + connector contract invariants for
  * packages/social-ops. These pin the SHAPE the host (Cuddler) codes against;

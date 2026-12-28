@@ -1,4 +1,4 @@
-/* Author: Praveen Kumar Jayswal (CreatorX adaptations). Derived from the MIT-licensed InfluenceX project — see LICENSE and NOTICE.md. */
+/* Author: Praveen Kumar Jayswal */
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { api, toastApiError } from '../api/client';
 import { useCampaign } from '../CampaignContext';

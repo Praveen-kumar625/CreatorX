@@ -1,4 +1,4 @@
-/* Author: Praveen Kumar Jayswal (CreatorX adaptations). Derived from the MIT-licensed InfluenceX project — see LICENSE and NOTICE.md. */
+/* Author: Praveen Kumar Jayswal */
 /**
  * Gmail mailbox OAuth — authorization code flow with offline scopes so we
  * can keep a refresh_token and send from the workspace's Gmail address.

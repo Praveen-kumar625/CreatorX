@@ -1,4 +1,4 @@
-/* Author: Praveen Kumar Jayswal (CreatorX adaptations). Derived from the MIT-licensed InfluenceX project — see LICENSE and NOTICE.md. */
+/* Author: Praveen Kumar Jayswal */
 /**
  * Redis-backed sliding-window rate limiter. API-compatible with
  * `./rate-limit.js`'s in-process version so handlers don't change shape.

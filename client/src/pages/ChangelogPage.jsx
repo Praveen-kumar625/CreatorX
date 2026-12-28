@@ -1,4 +1,4 @@
-/* Author: Praveen Kumar Jayswal (CreatorX adaptations). Derived from the MIT-licensed InfluenceX project — see LICENSE and NOTICE.md. */
+/* Author: Praveen Kumar Jayswal */
 import React, { useEffect, useState } from 'react';
 import { useI18n } from '../i18n';
 import ErrorCard from '../components/ErrorCard';
@@ -7,7 +7,7 @@ import InlineMarkdown from '../utils/inlineMarkdown';
 const SEEN_KEY = 'CreatorX_changelog_last_seen_v1';
 
 // Public release notes. Reads `/api/changelog` (the server parses
-// docs/CHANGELOG.md into structured entries). On mount we mark the latest
+// server/CHANGELOG.md into structured entries). On mount we mark the latest
 // entry as "seen" so the sidebar's "What's new" badge clears.
 export default function ChangelogPage() {
   const { t } = useI18n();

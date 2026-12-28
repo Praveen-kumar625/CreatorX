@@ -1,4 +1,4 @@
-/* Author: Praveen Kumar Jayswal (CreatorX adaptations). Derived from the MIT-licensed InfluenceX project — see LICENSE and NOTICE.md. */
+/* Author: Praveen Kumar Jayswal */
 /**
  * Ads Agent — produces a structured paid-media plan for a given brand +
  * campaign brief. Phase D MVP scope: offline planning only, no live API

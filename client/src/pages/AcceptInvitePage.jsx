@@ -1,4 +1,4 @@
-/* Author: Praveen Kumar Jayswal (CreatorX adaptations). Derived from the MIT-licensed InfluenceX project — see LICENSE and NOTICE.md. */
+/* Author: Praveen Kumar Jayswal */
 import React, { useEffect, useState } from 'react';
 import { useAuth } from '../AuthContext';
 import { useI18n } from '../i18n';

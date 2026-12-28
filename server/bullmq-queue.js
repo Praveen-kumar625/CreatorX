@@ -1,4 +1,4 @@
-/* Author: Praveen Kumar Jayswal (CreatorX adaptations). Derived from the MIT-licensed InfluenceX project — see LICENSE and NOTICE.md. */
+/* Author: Praveen Kumar Jayswal */
 /**
  * BullMQ-backed job queue. API-compatible with `./job-queue.js`'s in-process
  * queue so the caller in server/index.js can swap based on REDIS_URL.

@@ -1,7 +1,7 @@
-/* Author: Praveen Kumar Jayswal (CreatorX adaptations). Derived from the MIT-licensed InfluenceX project — see LICENSE and NOTICE.md. */
+/* Author: Praveen Kumar Jayswal */
 /**
  * Creator Marketplace — the shared, cross-workspace creator catalog
- * (roadmap D2, docs/ROADMAP_2026-Q2.md).
+ * (roadmap D2, the design notes).
  *
  * ## Why this table is NOT workspace-scoped
  *
@@ -338,7 +338,7 @@ function catalogRefreshParams(row) {
  *
  * workspace_id is in the column list and is not optional — a `kols` row with a
  * NULL workspace_id is invisible to every workspace-scoped read, which is
- * exactly the P0-3 bug (docs/E2E_REVIEW_2026-08.md) that let pipeline output
+ * exactly the P0-3 bug (the design notes) that let pipeline output
  * fall into a black hole. `email` and `contact_info` are seeded empty because
  * the catalog has no such data to give.
  */

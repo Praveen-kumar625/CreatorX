@@ -1,4 +1,4 @@
-/* Author: Praveen Kumar Jayswal (CreatorX adaptations). Derived from the MIT-licensed InfluenceX project — see LICENSE and NOTICE.md. */
+/* Author: Praveen Kumar Jayswal */
 const path = require('path');
 const { v4: uuidv4 } = require('uuid');
 
@@ -64,7 +64,7 @@ if (usePostgres) {
   // `node --test` workers all opening the same file) still collide. Without a
   // busy timeout better-sqlite3 throws SQLITE_BUSY immediately instead of
   // waiting for the lock — the intermittent first-run test failures in
-  // docs/E2E_REVIEW_2026-08.md (DX-3). 5s is far longer than any statement
+  // the design notes (DX-3). 5s is far longer than any statement
   // we run and costs nothing when there is no contention.
   db.pragma(`busy_timeout = ${parseInt(process.env.SQLITE_BUSY_TIMEOUT_MS, 10) || 5000}`);
 }

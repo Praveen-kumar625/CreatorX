@@ -1,4 +1,3 @@
-<!-- Author: Praveen Kumar Jayswal (CreatorX adaptations). Derived from the MIT-licensed InfluenceX project — see LICENSE and NOTICE.md. -->
 # Changelog
 
 > User-facing release notes for CreatorX. Each entry corresponds to a Cloud
@@ -35,7 +34,7 @@
   localStorage persistence + manual restart event, CommandPalette
   Cmd-K/Ctrl-K hotkey + admin gating + filter behavior. Run with
   `cd client && npm test`.
-- **Plugin API spec v0** (`docs/PLUGIN_API_v0.md`, Sprint D4): internal
+- **Plugin API spec v0** (`the design notes Sprint D4): internal
   contract for `Agent` / `ApifyActor` / `JobHandler` plugin shapes
   to support the upcoming `agents-v2/` → `agents-v3/` refactor without
   breaking external consumers (we have none yet, but the doc fixes the
@@ -100,7 +99,7 @@
 ### Added
 
 - **/changelog page**: every release shipped to prod is now visible to all users with a "What's new" badge in the sidebar when there are unread entries.
-- **Server endpoint** `GET /api/changelog`: parses [docs/CHANGELOG.md](docs/CHANGELOG.md) and returns structured entries — public (no auth) so anyone landing on the site can read release notes.
+- **Server endpoint** `GET /api/changelog`: parses [the design notes) and returns structured entries — public (no auth) so anyone landing on the site can read release notes.
 - **Cmd-K palette** gets a "View changelog" jump.
 
 ---

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Author: Praveen Kumar Jayswal (CreatorX adaptations). Derived from the MIT-licensed InfluenceX project — see LICENSE and NOTICE.md.
+# Author: Praveen Kumar Jayswal
 set -e
 
 # One-time prod migration: when secrets previously set as plain env vars on

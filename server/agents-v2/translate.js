@@ -1,4 +1,4 @@
-/* Author: Praveen Kumar Jayswal (CreatorX adaptations). Derived from the MIT-licensed InfluenceX project — see LICENSE and NOTICE.md. */
+/* Author: Praveen Kumar Jayswal */
 /**
  * Translate Agent — localize a piece of content into multiple target languages
  * in a single LLM round-trip. Preserves brand voice, respects per-format

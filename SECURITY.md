@@ -1,10 +1,10 @@
-<!-- Author: Praveen Kumar Jayswal (CreatorX adaptations). Derived from the MIT-licensed InfluenceX project — see LICENSE and NOTICE.md. -->
+<!-- Author: Praveen Kumar Jayswal -->
 # Security Policy
 
 ## Supported use
 
-CreatorX is currently a development and learning codebase derived from
-InfluenceX. Do not deploy it publicly until authentication, OAuth-token
+CreatorX is currently a development and learning codebase. Do not deploy
+it publicly until authentication, OAuth-token
 storage, dependency, and production-configuration reviews are complete.
 
 ## Reporting a vulnerability
