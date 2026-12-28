@@ -28,7 +28,6 @@ COPY server/ server/
 # Copy docs/ — server/changelog.js reads docs/CHANGELOG.md at runtime to
 # expose release notes via /api/changelog. Without this the parsed entries
 # come back empty in prod.
-COPY docs/ docs/
 
 # Expose port
 ENV NODE_ENV=production
