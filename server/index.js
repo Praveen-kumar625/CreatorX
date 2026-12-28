@@ -1399,7 +1399,19 @@ app.post(`${BASE_PATH}/api/campaigns/:campaignId/kols/collect`, rbac.requirePerm
       }
     }
 
-    // Fallback to demo data if no API or no results
+    // Production must never insert fabricated creators. Without a
+    // configured YouTube API (or with zero real results) say so clearly.
+    if (collectedKols.length === 0 && process.env.NODE_ENV === 'production') {
+      return res.status(503).json({
+        error: useRealAPI
+          ? 'YouTube discovery returned no channels for these keywords. Try broader keywords.'
+          : 'Creator discovery is not configured: set YOUTUBE_API_KEY to collect real creators.',
+        code: 'NOT_CONFIGURED',
+        requires: ['YOUTUBE_API_KEY'],
+      });
+    }
+
+    // Fallback to demo data if no API or no results (development only)
     if (collectedKols.length === 0) {
       source = useRealAPI ? 'demo-fallback' : 'demo';
       collectedKols = generateSampleKols(platforms, target, criteria);
@@ -6607,6 +6619,17 @@ app.use(BASE_PATH, (req, res, next) => {
   // Skip API routes
   if (req.path.startsWith('/api')) return next();
   res.sendFile(path.join(__dirname, '..', 'client', 'dist', 'index.html'));
+});
+
+// Unknown API routes and body-parse/CORS errors must answer JSON, not
+// Express's default HTML error page (API clients expect { error }).
+app.use(`${BASE_PATH}/api`, (req, res) => {
+  res.status(404).json({ error: 'API route not found', code: 'NOT_FOUND' });
+});
+// eslint-disable-next-line no-unused-vars
+app.use((err, req, res, next) => {
+  const status = err.status || err.statusCode || 500;
+  res.status(status).json({ error: safeError(err, 'Request failed'), code: err.code || 'ERROR' });
 });
 
 // ==================== Auto-setup on startup ====================

@@ -1,5 +1,5 @@
 /* Author: Praveen Kumar Jayswal (CreatorX adaptations). Derived from the MIT-licensed InfluenceX project — see LICENSE and NOTICE.md. */
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useI18n } from '../i18n';
 
@@ -9,6 +9,11 @@ import { useI18n } from '../i18n';
  */
 export default function LandingPage() {
   const { t } = useI18n();
+  const [setupRequired, setSetupRequired] = useState(false);
+  useEffect(() => {
+    fetch('/api/auth/setup-status').then(r => r.json())
+      .then(d => setSetupRequired(!!d.setupRequired)).catch(() => {});
+  }, []);
   return (
     <div style={{
       minHeight: '100vh',
@@ -36,7 +41,9 @@ export default function LandingPage() {
           <a href="https://github.com/Praveen-kumar625/CreatorX" target="_blank" rel="noopener noreferrer" style={{ fontSize: 13, color: 'var(--text-secondary)', textDecoration: 'none' }}>{t('landing.github')}</a>
           <a href="/api/docs" target="_blank" rel="noopener noreferrer" style={{ fontSize: 13, color: 'var(--text-secondary)', textDecoration: 'none' }}>{t('landing.api_docs')}</a>
           <Link to="/login" className="btn btn-secondary btn-sm">{t('auth.sign_in')}</Link>
-          <Link to="/signup" className="btn btn-primary btn-sm">{t('landing.signup_with_code')}</Link>
+          {setupRequired
+            ? <Link to="/login" className="btn btn-primary btn-sm">Create admin account</Link>
+            : <Link to="/signup" className="btn btn-primary btn-sm">{t('landing.signup_with_code')}</Link>}
         </div>
       </div>
 
@@ -63,7 +70,7 @@ export default function LandingPage() {
         </p>
         <div style={{ display: 'flex', gap: 12, justifyContent: 'center', marginBottom: 24 }}>
           <Link to="/login" className="btn btn-primary" style={{ fontSize: 16, padding: '14px 28px' }}>
-            {t('auth.sign_in')}
+            {setupRequired ? 'Create admin account' : t('auth.sign_in')}
           </Link>
           <a href="https://github.com/Praveen-kumar625/CreatorX" target="_blank" rel="noopener noreferrer" className="btn btn-secondary" style={{ fontSize: 16, padding: '14px 28px' }}>
             {t('landing.star_on_github')}

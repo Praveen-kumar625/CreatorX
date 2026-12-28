@@ -157,7 +157,8 @@ function register({ jobQueue, query, queryOne, exec, mailAgent }) {
     // deployment an approved job reached contacts.status='sent' while
     // pipeline_jobs.stage stayed at 'send' forever, and the Pipeline page
     // showed it stuck mid-flight with no thread row and no event.
-    const dryRun = !mailAgent.isConfigured() && !mailbox;
+    const dryRun = !mailAgent.isConfigured() && !mailbox && process.env.NODE_ENV !== 'production';
+    const emailNotConfigured = !mailAgent.isConfigured() && !mailbox && process.env.NODE_ENV === 'production';
     if (dryRun) {
       // Everything below records a fully successful send, so this line is the
       // only operator-facing signal that nothing actually went out. Nothing
@@ -174,7 +175,9 @@ function register({ jobQueue, query, queryOne, exec, mailAgent }) {
       [contactId]
     );
 
-    const result = dryRun
+    const result = emailNotConfigured
+      ? { success: false, error: 'Email not configured: set RESEND_API_KEY or SMTP_* or connect a mailbox account' }
+      : dryRun
       ? { success: true, messageId: null, provider: 'dry-run' }
       : await mailAgent.sendEmail({
         to: emailTo,

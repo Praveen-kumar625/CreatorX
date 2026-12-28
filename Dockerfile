@@ -31,6 +31,7 @@ COPY server/ server/
 COPY docs/ docs/
 
 # Expose port
+ENV NODE_ENV=production
 ENV PORT=8080
 ENV BASE_PATH=""
 EXPOSE 8080

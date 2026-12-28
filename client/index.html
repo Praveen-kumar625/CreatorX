@@ -24,6 +24,24 @@
     </div>
   </div>
   <noscript><div class="boot-fallback"><h1>🎯 CreatorX</h1><p>CreatorX needs JavaScript enabled in your browser.</p></div></noscript>
+  <script>
+    // Boot watchdog: if the module bundle fails to load/execute (stale
+    // cache, network drop, old browser), never sit on "Loading" forever —
+    // show the error and a hard-reload button.
+    window.__creatorxBootError = '';
+    window.addEventListener('error', function (e) {
+      if (e && e.message) window.__creatorxBootError = e.message;
+    }, true);
+    setTimeout(function () {
+      var root = document.getElementById('root');
+      if (!root || !root.querySelector('.boot-fallback')) return;
+      root.innerHTML = '<div class="boot-fallback"><h1>🎯 CreatorX</h1>' +
+        '<p>CreatorX could not start. Check your connection, then reload.</p>' +
+        (window.__creatorxBootError ? '<p style="max-width:520px;word-break:break-word">' +
+          String(window.__creatorxBootError).replace(/</g, '&lt;') + '</p>' : '') +
+        '<button onclick="location.reload(true)" style="padding:10px 22px;border:0;border-radius:8px;background:#6c5ce7;color:#fff;font-size:15px;cursor:pointer">Reload</button></div>';
+    }, 12000);
+  </script>
   <script type="module" src="/src/main.jsx"></script>
 </body>
 </html>

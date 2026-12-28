@@ -25,12 +25,29 @@ async function request(path, options = {}) {
     headers['X-Workspace-Id'] = window.__CreatorX_workspace_id;
   }
 
-  const res = await fetch(`${BASE}${path}`, {
-    credentials: 'same-origin',
-    headers,
-    ...options,
-    body: options.body ? JSON.stringify(options.body) : undefined,
-  });
+  // Hard timeout so a cold/sleeping server can never leave the app on a
+  // permanent loading screen (auth/me gates the first render).
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), options.timeoutMs || 120000);
+  let res;
+  try {
+    res = await fetch(`${BASE}${path}`, {
+      credentials: 'same-origin',
+      headers,
+      ...options,
+      signal: options.signal || controller.signal,
+      body: options.body ? JSON.stringify(options.body) : undefined,
+    });
+  } catch (e) {
+    if (e?.name === 'AbortError') {
+      const err = new Error('Server is taking too long to respond. Please retry in a moment.');
+      err.code = 'TIMEOUT';
+      throw err;
+    }
+    throw e;
+  } finally {
+    clearTimeout(timer);
+  }
 
   if (res.status === 401) {
     // Token expired or invalid - clear and redirect
@@ -131,7 +148,7 @@ export const auth = {
   register: (data) => request('/auth/register', { method: 'POST', body: data }),
   setupStatus: () => request('/auth/setup-status'),
   logout: () => request('/auth/logout', { method: 'POST' }),
-  me: () => request('/auth/me'),
+  me: () => request('/auth/me', { timeoutMs: 20000 }),
 };
 
 export const api = {
@@ -248,7 +265,7 @@ export const api = {
 
   // Download CSV with auth (for buttons in UI)
   downloadCsv: async (path, filename) => {
-    const res = await fetch(`${BASE}${path}`, { credentials: 'same-origin' });
+    const res = await fetch(`${BASE}${path}`, { credentials: 'same-origin', headers: window.__CreatorX_workspace_id ? { 'X-Workspace-Id': window.__CreatorX_workspace_id } : {} });
     if (!res.ok) throw new Error(`Export failed: ${res.status}`);
     const blob = await res.blob();
     const url = URL.createObjectURL(blob);

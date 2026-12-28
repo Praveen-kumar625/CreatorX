@@ -142,7 +142,7 @@ export default function CommandPalette() {
   function pick(item) {
     if (!item) return;
     setOpen(false);
-    if (item.kind === 'nav') {
+    if (item.path) {
       navigate(item.path);
     } else if (item.kind === 'action' && typeof item.run === 'function') {
       item.run();

@@ -252,7 +252,7 @@ export default function ContactThreadDrawer({ contact, campaignId, onClose, onCh
 
               <div style={{ marginBottom: 12 }}>
                 <label style={labelStyle}>{t('contacts.drawer_to')}</label>
-                <input type="email" className="form-input" value={toEmail} onChange={e => setToEmail(e.target.value)} />
+                <input type="email" className="form-input" value={toEmail} readOnly title="Recipient comes from the creator profile and cannot be changed here" />
               </div>
 
               {mailboxes.length > 0 && (

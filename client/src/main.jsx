@@ -11,6 +11,19 @@ import * as sentry from './sentry';
 // no-op so dev / preview stays unaffected.
 sentry.init();
 
+// Deep-link repair: the app uses HashRouter, so a plain path such as
+// /campaigns or /login (typed, bookmarked, or shared without the #)
+// would silently render the landing page instead of the requested
+// page — every page looked broken. Rewrite the path into the hash
+// route before React mounts so every main page opens directly.
+(function rewritePathToHashRoute() {
+  const { pathname, search, hash } = window.location;
+  if (hash) return;
+  const path = pathname.replace(/\/+$/, '');
+  if (!path || path === '/index.html') return;
+  window.history.replaceState(null, '', `/#${path}${search}`);
+})();
+
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
     <HashRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>

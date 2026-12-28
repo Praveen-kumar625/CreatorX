@@ -89,6 +89,21 @@ Important groups include:
 See `.env.example` for the complete list. Placeholder values such as
 `change_me_on_first_run` must never be used outside a disposable local setup.
 
+## Pages and first run
+
+- The app uses hash routing (`/#/campaigns`). Plain paths such as
+  `/campaigns` or `/login` are rewritten to the matching hash route on
+  load, so typed/bookmarked links open the right page.
+- On a fresh deployment the landing page shows **Create admin account**;
+  that first account becomes platform admin. Until it is created, app
+  pages redirect to sign-in by design.
+- Optional integrations (YouTube, Apify, LLM, email, publish platforms)
+  stay disabled until their keys are set; the UI/API report
+  `NOT_CONFIGURED` instead of faking results. See `.env.example`.
+- `MAILBOX_ENCRYPTION_KEY` is required in production. For durable data
+  set `DATABASE_URL` (PostgreSQL) or mount a volume and set
+  `SQLITE_DB_PATH`; container-local SQLite is lost on recreate.
+
 ## Security
 
 - Use HTTPS in production.

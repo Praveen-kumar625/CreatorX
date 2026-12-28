@@ -28,12 +28,14 @@ export function AuthProvider({ children }) {
   const login = async (email, password) => {
     const result = await auth.login({ email, password });
     setUser(result.user);
+    window.dispatchEvent(new Event('auth:login'));
     return result;
   };
 
   const register = async (name, email, password) => {
     const result = await auth.register({ name, email, password });
     setUser(result.user);
+    window.dispatchEvent(new Event('auth:login'));
     return result;
   };
 
@@ -46,6 +48,7 @@ export function AuthProvider({ children }) {
   const logout = async () => {
     await auth.logout().catch(() => {});
     setUser(null);
+    window.dispatchEvent(new Event('auth:logout'));
   };
 
   return (
