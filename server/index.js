@@ -130,7 +130,7 @@ app.use(cors({
     // it's trivially allowed. Prevents misconfigured CORS_ORIGINS from breaking the app.
     try {
       const originHost = new URL(origin).host;
-      if (ALLOWED_ORIGINS.some(allowed => {
+      if (originHost === process.env.RENDER_EXTERNAL_HOSTNAME || ALLOWED_ORIGINS.some(allowed => {
         try { return new URL(allowed).host === originHost; } catch { return false; }
       })) {
         return callback(null, true);
@@ -6618,7 +6618,7 @@ sentry.setupExpressErrorHandler(app);
 app.use(BASE_PATH, (req, res, next) => {
   // Skip API routes
   if (req.path.startsWith('/api')) return next();
-  res.sendFile(path.join(__dirname, '..', 'client', 'dist', 'index.html'));
+  if (req.path.startsWith('/assets/')) return res.status(404).send('missing asset'); res.sendFile(path.join(__dirname, '..', 'client', 'dist', 'index.html'));
 });
 
 // Unknown API routes and body-parse/CORS errors must answer JSON, not

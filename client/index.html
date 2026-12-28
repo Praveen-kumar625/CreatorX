@@ -35,7 +35,7 @@
     setTimeout(function () {
       var root = document.getElementById('root');
       if (!root || !root.querySelector('.boot-fallback')) return;
-      root.innerHTML = '<div class="boot-fallback"><h1>🎯 CreatorX</h1>' +
+      try{if(!sessionStorage.getItem('bootRetry')){sessionStorage.setItem('bootRetry','1');location.reload();return;}}catch(e){} root.innerHTML = '<div class="boot-fallback"><h1>🎯 CreatorX</h1>' +
         '<p>CreatorX could not start. Check your connection, then reload.</p>' +
         (window.__creatorxBootError ? '<p style="max-width:520px;word-break:break-word">' +
           String(window.__creatorxBootError).replace(/</g, '&lt;') + '</p>' : '') +
