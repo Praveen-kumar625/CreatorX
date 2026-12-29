@@ -10,6 +10,6 @@
     "directory": "packages/social-ops"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22.19"
   }
 }

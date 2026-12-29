@@ -773,6 +773,9 @@ async function transaction(fn) {
       client.release();
     }
   } else {
+    // Serialize SQLite transactions: one shared connection means a second
+    // BEGIN throws, and concurrent writers silently join the open tx.
+    return withSqliteTxLock(async () => {
     // SQLite: use explicit BEGIN/COMMIT since the callback is async
     // (better-sqlite3's db.transaction() only wraps sync functions)
     db.exec('BEGIN');
@@ -792,10 +795,18 @@ async function transaction(fn) {
       db.exec('COMMIT');
       return result;
     } catch (e) {
-      db.exec('ROLLBACK');
+      try { db.exec('ROLLBACK'); } catch { }
       throw e;
     }
+    });
   }
+}
+
+let sqliteTxChain = Promise.resolve();
+function withSqliteTxLock(fn) {
+  const run = sqliteTxChain.then(fn, fn);
+  sqliteTxChain = run.then(() => {}, () => {});
+  return run;
 }
 
 // ==================== Workspace-scoped query helper ====================

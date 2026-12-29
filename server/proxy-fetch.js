@@ -20,10 +20,12 @@ if (PROXY_URL) {
 }
 
 async function proxyFetch(url, options = {}) {
+  // A hung provider must never strand a plan/run forever.
+  const signal = options.signal || AbortSignal.timeout(120000);
   if (proxyAgent) {
-    return undiciFetch(url, { ...options, dispatcher: proxyAgent });
+    return undiciFetch(url, { ...options, signal, dispatcher: proxyAgent });
   }
-  return fetch(url, options);
+  return fetch(url, { ...options, signal });
 }
 
 module.exports = proxyFetch;

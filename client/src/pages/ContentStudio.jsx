@@ -70,12 +70,20 @@ export default function ContentStudio() {
   const [presets, setPresets] = useState([]);
   const [showScheduleModal, setShowScheduleModal] = useState(false);
   const [scheduleAt, setScheduleAt] = useState('');
+  const [showVoiceModal, setShowVoiceModal] = useState(false);
+  const [voiceForm, setVoiceForm] = useState({ name: '', tone_words: '', do_examples: '', dont_examples: '', is_default: false });
+  const [isSavingVoice, setIsSavingVoice] = useState(false);
+  const [isSavingPiece, setIsSavingPiece] = useState(false);
+  const pollRef = useRef(null);
 
   useEffect(() => {
     loadVoices();
     loadPieces();
     loadPresets();
-    return () => { if (srcRef.current) srcRef.current.close(); };
+    return () => {
+      if (srcRef.current) srcRef.current.close();
+      if (pollRef.current) clearInterval(pollRef.current);
+    };
   }, []);
 
   useEffect(() => { loadPresets(); }, [format, isImage]);
@@ -112,8 +120,10 @@ export default function ContentStudio() {
     }
   }
 
+  const [scheduling, setScheduling] = useState(false);
   async function handleSchedule() {
-    if (!currentOutput) return;
+    if (!currentOutput || scheduling) return;
+    setScheduling(true);
     const content = isImage
       ? { title: currentOutput.original_brief || '', body: currentOutput.url || '', image_url: currentOutput.url }
       : {
@@ -133,14 +143,43 @@ export default function ContentStudio() {
       setShowScheduleModal(false);
     } catch (e) {
       toast.error(e.message);
-    }
+    } finally { setScheduling(false); }
   }
 
   async function loadVoices() {
     try {
       const r = await api.listBrandVoices();
       setVoices(r.voices || []);
-    } catch (e) { /* ok to fail */ }
+      return r.voices || [];
+    } catch (e) {
+      toast.error(e.message);
+      return [];
+    }
+  }
+
+  async function handleCreateVoice() {
+    if (!voiceForm.name.trim() || isSavingVoice) return;
+    setIsSavingVoice(true);
+    try {
+      const split = (s) => s.split(',').map(x => x.trim()).filter(Boolean);
+      const created = await api.createBrandVoice({
+        name: voiceForm.name.trim(),
+        tone_words: split(voiceForm.tone_words),
+        do_examples: split(voiceForm.do_examples),
+        dont_examples: split(voiceForm.dont_examples),
+        is_default: voiceForm.is_default,
+      });
+      const list = await loadVoices();
+      const id = created?.id || created?.voice?.id || list.find(v => v.name === voiceForm.name.trim())?.id;
+      if (id) setVoiceId(id);
+      setShowVoiceModal(false);
+      setVoiceForm({ name: '', tone_words: '', do_examples: '', dont_examples: '', is_default: false });
+      toast.success(t('studio.brand_voice_created'));
+    } catch (e) {
+      toast.error(e.message);
+    } finally {
+      setIsSavingVoice(false);
+    }
   }
   async function loadPieces() {
     try {
@@ -214,6 +253,35 @@ export default function ContentStudio() {
         if (srcRef.current === src) srcRef.current = null;
         setIsGenerating(false);
       });
+      // Transport failure (cold start, proxy drop): EventSource would
+      // reconnect forever and leave "Generating…" stuck. Poll the run
+      // row to its terminal state instead.
+      src.onerror = () => {
+        src.close();
+        if (srcRef.current === src) srcRef.current = null;
+        if (pollRef.current) clearInterval(pollRef.current);
+        let tries = 0;
+        pollRef.current = setInterval(async () => {
+          tries++;
+          try {
+            const run = await api.getAgentRun(r.runId);
+            if (run.status === 'complete') {
+              clearInterval(pollRef.current); pollRef.current = null;
+              setCurrentOutput(run.output?.output || run.output || null);
+              setIsGenerating(false);
+            } else if (run.status === 'error' || tries > 60) {
+              clearInterval(pollRef.current); pollRef.current = null;
+              toast.error(run.error || t('studio.publisher_failed'));
+              setIsGenerating(false);
+            }
+          } catch {
+            if (tries > 60) {
+              clearInterval(pollRef.current); pollRef.current = null;
+              setIsGenerating(false);
+            }
+          }
+        }, 3000);
+      };
     } catch (e) {
       toast.error(e.message);
       setIsGenerating(false);
@@ -221,7 +289,8 @@ export default function ContentStudio() {
   }
 
   async function handleSave() {
-    if (!currentOutput) return;
+    if (!currentOutput || isSavingPiece) return;
+    setIsSavingPiece(true);
     try {
       if (isImage) {
         let persistedUrl = currentOutput.url;
@@ -268,6 +337,8 @@ export default function ContentStudio() {
       await loadPieces();
     } catch (e) {
       toast.error(e.message);
+    } finally {
+      setIsSavingPiece(false);
     }
   }
 
@@ -276,8 +347,9 @@ export default function ContentStudio() {
     const text = currentOutput.title
       ? `${currentOutput.title}\n\n${currentOutput.body}${currentOutput.hashtags?.length ? '\n\n' + currentOutput.hashtags.join(' ') : ''}`
       : currentOutput.body;
-    navigator.clipboard.writeText(text);
-    toast.success(t('studio.copied'));
+    navigator.clipboard.writeText(text)
+      .then(() => toast.success(t('studio.copied')))
+      .catch(() => toast.error(t('common.error')));
   }
 
   async function handlePublish(platforms) {
@@ -294,7 +366,7 @@ export default function ContentStudio() {
           };
       const r = await api.runAgent('publisher', { content, platforms });
       let tries = 0;
-      while (tries < 20) {
+      while (tries < 120) {
         await new Promise(res => setTimeout(res, 500));
         const run = await api.getAgentRun(r.runId);
         if (run.status === 'complete') {
@@ -306,6 +378,7 @@ export default function ContentStudio() {
         }
         tries++;
       }
+      if (tries >= 120) throw new Error(t('studio.publisher_failed'));
     } catch (e) {
       toast.error(e.message);
     } finally {
@@ -429,7 +502,14 @@ export default function ContentStudio() {
               <input className="form-input" placeholder={isImage ? t('studio.aspect_placeholder') : t('studio.audience_placeholder')} value={audience} onChange={e => setAudience(e.target.value)} />
             </div>
             <div className="form-group">
-              <label className="form-label">{t('studio.brand_voice')}</label>
+              <label className="form-label" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span>{t('studio.brand_voice')}</span>
+                <button
+                  type="button"
+                  onClick={() => setShowVoiceModal(true)}
+                  style={{ fontSize: 11, color: 'var(--accent)', background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}
+                >{t('studio.brand_voice_new')}</button>
+              </label>
               <select className="form-select" value={voiceId} onChange={e => setVoiceId(e.target.value)}>
                 <option value="">{t('studio.brand_voice_none')}</option>
                 {voices.map(v => <option key={v.id} value={v.id}>{v.name}{v.is_default ? t('studio.brand_voice_default_suffix') : ''}</option>)}
@@ -646,9 +726,11 @@ export default function ContentStudio() {
                       </a>
                       <button
                         className="btn btn-secondary btn-sm"
-                        onClick={() => {
-                          navigator.clipboard.writeText(r.text);
-                          toast.success(t('studio.copied_platform', { platform: r.platform }));
+                        onClick={async () => {
+                          try {
+                            await navigator.clipboard.writeText(r.text);
+                            toast.success(t('studio.copied_platform', { platform: r.platform }));
+                          } catch { toast.error(t('studio.copy_failed')); }
                         }}
                         aria-label={t('studio.copy_text')}
                         title={t('studio.copy_text')}
@@ -702,6 +784,39 @@ export default function ContentStudio() {
         )}
       </div>
 
+      {showVoiceModal && (
+        <Modal onClose={() => setShowVoiceModal(false)} labelledBy="studio-voice-modal-title" style={{ maxWidth: 480 }}>
+            <div className="modal-header">
+              <h3 id="studio-voice-modal-title">{t('studio.brand_voice_new_title')}</h3>
+              <button className="btn-icon" onClick={() => setShowVoiceModal(false)} aria-label={t('common.close')} title={t('common.close')}>✕</button>
+            </div>
+            <div className="modal-body">
+              <FormField label={t('studio.brand_voice_name')}>
+                <input className="form-input" value={voiceForm.name} onChange={e => setVoiceForm({ ...voiceForm, name: e.target.value })} placeholder={t('studio.brand_voice_name_placeholder')} autoFocus />
+              </FormField>
+              <FormField label={t('studio.brand_voice_tone')}>
+                <input className="form-input" value={voiceForm.tone_words} onChange={e => setVoiceForm({ ...voiceForm, tone_words: e.target.value })} placeholder={t('studio.brand_voice_tone_placeholder')} />
+              </FormField>
+              <FormField label={t('studio.brand_voice_do')}>
+                <input className="form-input" value={voiceForm.do_examples} onChange={e => setVoiceForm({ ...voiceForm, do_examples: e.target.value })} />
+              </FormField>
+              <FormField label={t('studio.brand_voice_dont')}>
+                <input className="form-input" value={voiceForm.dont_examples} onChange={e => setVoiceForm({ ...voiceForm, dont_examples: e.target.value })} />
+              </FormField>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, cursor: 'pointer' }}>
+                <input type="checkbox" checked={voiceForm.is_default} onChange={e => setVoiceForm({ ...voiceForm, is_default: e.target.checked })} />
+                {t('studio.brand_voice_make_default')}
+              </label>
+            </div>
+            <div className="modal-footer">
+              <button className="btn btn-secondary" onClick={() => setShowVoiceModal(false)}>{t('common.cancel')}</button>
+              <button className="btn btn-primary" onClick={handleCreateVoice} disabled={!voiceForm.name.trim() || isSavingVoice}>
+                {isSavingVoice ? '...' : t('studio.brand_voice_create')}
+              </button>
+            </div>
+        </Modal>
+      )}
+
       {showScheduleModal && (
         <Modal onClose={() => setShowScheduleModal(false)} labelledBy="studio-schedule-modal-title" style={{ maxWidth: 480 }}>
             <div className="modal-header">
@@ -724,7 +839,7 @@ export default function ContentStudio() {
             </div>
             <div className="modal-footer">
               <button className="btn btn-secondary" onClick={() => setShowScheduleModal(false)}>{t('common.cancel')}</button>
-              <button className="btn btn-primary" onClick={handleSchedule} disabled={!scheduleAt}>
+              <button className="btn btn-primary" onClick={handleSchedule} disabled={!scheduleAt || scheduling}>
                 {t('common.schedule')}
               </button>
             </div>

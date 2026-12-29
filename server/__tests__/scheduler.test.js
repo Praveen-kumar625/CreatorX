@@ -165,7 +165,7 @@ test('async push rejection (BullMQ mode) is caught, not left as an unhandled rej
   assert.equal(unhandled, null, 'the .catch guard must swallow the rejection');
 });
 
-test('scheduled-send query uses an ISO-string "now" parameter (cross-DB safe)', async () => {
+test('scheduled-send query uses a CURRENT_TIMESTAMP-format "now" parameter (cross-DB safe)', async () => {
   // This test is more of a contract check — if someone ever flips it back
   // to CURRENT_TIMESTAMP, the SQLite comparison bug would return. We snoop
   // the params passed to query.
@@ -179,5 +179,5 @@ test('scheduled-send query uses an ISO-string "now" parameter (cross-DB safe)', 
   await scheduler.tick(mocks);
   assert.ok(Array.isArray(capturedParams) && capturedParams.length === 1);
   // Must look like an ISO 8601 string, not undefined or 'CURRENT_TIMESTAMP'.
-  assert.match(capturedParams[0], /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
+  assert.match(capturedParams[0], /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/); // space format: ISO 'T' breaks SQLite text compare
 });

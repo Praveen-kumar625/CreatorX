@@ -63,15 +63,19 @@ export default function CampaignDetail() {
   };
 
   const handleStatusChange = async (kolId, status) => {
-    await api.updateKol(kolId, { status });
-    setKols(kols.map(k => k.id === kolId ? { ...k, status } : k));
+    try {
+      await api.updateKol(kolId, { status });
+      setKols(prev => prev.map(k => k.id === kolId ? { ...k, status } : k));
+    } catch (e) { toast.error(e.message); }
   };
 
   const handleBatchAction = async (status) => {
     if (selected.size === 0) return;
-    await api.batchUpdateKols([...selected], status);
-    setKols(kols.map(k => selected.has(k.id) ? { ...k, status } : k));
-    setSelected(new Set());
+    try {
+      await api.batchUpdateKols([...selected], status);
+      setKols(prev => prev.map(k => selected.has(k.id) ? { ...k, status } : k));
+      setSelected(new Set());
+    } catch (e) { toast.error(e.message); }
   };
 
   const toggleSelect = (kid) => {

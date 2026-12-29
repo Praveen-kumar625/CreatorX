@@ -14,9 +14,16 @@ export function ConfirmProvider({ children }) {
   const { t } = useI18n();
   const [state, setState] = useState(null);
 
+  const stateRef = useRef(null);
+  const openDialog = (next) => {
+    // A second dialog must not orphan the first caller's promise.
+    if (stateRef.current) stateRef.current.resolve(stateRef.current.isPrompt ? null : false);
+    stateRef.current = next;
+    setState(next);
+  };
   const confirm = useCallback((message, { title, confirmText, cancelText, danger = false } = {}) => {
     return new Promise((resolve) => {
-      setState({
+      openDialog({
         message,
         title: title || t('common.confirm'),
         confirmText: confirmText || t('common.confirm'),
@@ -27,15 +34,16 @@ export function ConfirmProvider({ children }) {
     });
   }, [t]);
 
-  const prompt = useCallback((message, { title, placeholder = '', defaultValue = '', confirmText } = {}) => {
+  const prompt = useCallback((message, { title, placeholder = '', defaultValue = '', confirmText, inputType = 'text' } = {}) => {
     return new Promise((resolve) => {
-      setState({
+      openDialog({
         message,
         title: title || t('common.input'),
         confirmText: confirmText || t('common.ok'),
         cancelText: t('common.cancel'),
         resolve,
         isPrompt: true,
+        inputType,
         placeholder,
         defaultValue,
       });
@@ -43,7 +51,8 @@ export function ConfirmProvider({ children }) {
   }, [t]);
 
   const handleClose = (result) => {
-    state?.resolve(result);
+    stateRef.current?.resolve(result);
+    stateRef.current = null;
     setState(null);
   };
 
@@ -59,6 +68,7 @@ function ConfirmModal({ state, onClose }) {
   const { t } = useI18n();
   const [inputValue, setInputValue] = useState(state.defaultValue || '');
   const confirmBtnRef = useRef(null);
+  const cancelBtnRef = useRef(null);
   const inputRef = useRef(null);
 
   // Focus capture/restore, ESC and the focus trap all live in <Modal> now
@@ -70,7 +80,7 @@ function ConfirmModal({ state, onClose }) {
     <Modal
       onClose={dismiss}
       labelledBy="confirm-dialog-title"
-      initialFocusRef={state.isPrompt ? inputRef : confirmBtnRef}
+      initialFocusRef={state.isPrompt ? inputRef : (state.danger ? cancelBtnRef : confirmBtnRef)}
       overlayStyle={{ zIndex: 2000 }}
       style={{ maxWidth: '440px' }}
     >
@@ -83,6 +93,7 @@ function ConfirmModal({ state, onClose }) {
           {state.isPrompt && (
             <input
               ref={inputRef}
+              type={state.inputType || 'text'}
               className="form-input"
               aria-label={state.title}
               placeholder={state.placeholder}
@@ -94,7 +105,7 @@ function ConfirmModal({ state, onClose }) {
           )}
         </div>
         <div className="modal-footer">
-          <button className="btn btn-secondary" onClick={dismiss}>
+          <button ref={cancelBtnRef} className="btn btn-secondary" onClick={dismiss}>
             {state.cancelText}
           </button>
           <button

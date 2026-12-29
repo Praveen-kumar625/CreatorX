@@ -200,7 +200,8 @@ export default function PipelinePage() {
     setLoading(true);
     try {
       const result = await api.approvePipelineEmail(job.id, { email_to: emailTo });
-      if (!result.success) toast.error(result.error || t('pipeline.failed_to_send'));
+      if (!result.success) { toast.error(result.error || t('pipeline.failed_to_send')); return; }
+      toast.success(t('common.success'));
       loadJobs();
       setSelectedJob(null);
     } catch (e) { toast.error(e.message); }
@@ -246,7 +247,7 @@ export default function PipelinePage() {
     try {
       const data = await api.getPipelineJobThread(job.id);
       setThreadData(data);
-    } catch (e) { console.error(e); }
+    } catch (e) { toast.error(e.message); }
   };
 
   const handleViewDiscovery = async (job) => {
@@ -556,6 +557,7 @@ export default function PipelinePage() {
 
 function EmailReviewModal({ job, onApprove, onReject, onClose, loading }) {
   const { t } = useI18n();
+  const toast = useToast();
   const [subject, setSubject] = useState(job.email_subject || '');
   const [body, setBody] = useState(job.email_body || '');
   const [emailTo, setEmailTo] = useState(job.email_to || job.kol_email || '');
@@ -563,7 +565,11 @@ function EmailReviewModal({ job, onApprove, onReject, onClose, loading }) {
   const handleSaveAndApprove = async () => {
     try {
       await api.editPipelineEmail(job.id, { email_subject: subject, email_body: body, email_to: emailTo });
-    } catch {}
+    } catch (e) {
+      // Never approve after a failed edit — that sent the OLD email.
+      toast.error(e.message);
+      return;
+    }
     onApprove({ ...job, email_to: emailTo, email_subject: subject, email_body: body });
   };
 

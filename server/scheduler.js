@@ -59,12 +59,12 @@ async function tick({ query, exec, queryOne, mailAgent, uuidv4, jobQueue }) {
     // comparison between them is wrong. Both sides must share a format —
     // sending the ISO string as a param keeps ordering correct on SQLite and
     // Postgres (same approach as scheduled-publish.js).
-    const nowIso = new Date().toISOString();
+    const nowIso = new Date().toISOString().slice(0,19).replace('T',' ');
     const due = await query(
       `SELECT c.id, c.scheduled_send_at, k.email as kol_email
        FROM contacts c JOIN kols k ON c.kol_id = k.id
        WHERE c.scheduled_send_at IS NOT NULL
-         AND c.scheduled_send_at <= ?
+         AND replace(replace(c.scheduled_send_at,'T',' '),'Z','') <= ?
          AND c.status IN ('draft', 'scheduled')
        LIMIT 50`,
       [nowIso]
@@ -105,20 +105,20 @@ async function tick({ query, exec, queryOne, mailAgent, uuidv4, jobQueue }) {
     //    We compute the cutoff per eligible N and pick the tightest one each
     //    tick. Simpler: for each step i in INTERVALS, find contacts whose
     //    follow_up_count == i AND sent_at + intervals[i] <= now.
-    const inFlightCutoff = new Date(Date.now() - FOLLOW_UP_CLAIM_DEBOUNCE_MS).toISOString();
+    const inFlightCutoff = new Date(Date.now() - FOLLOW_UP_CLAIM_DEBOUNCE_MS).toISOString().slice(0,19).replace('T',' ');
     const toFollowUp = { rows: [] };
     for (let step = 0; step < INTERVALS.length; step++) {
       const days = INTERVALS[step];
-      const cutoff = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
+      const cutoff = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString().slice(0,19).replace('T',' ');
       const batch = await query(
         `SELECT c.*, k.email as kol_email, k.display_name
          FROM contacts c JOIN kols k ON c.kol_id = k.id
          WHERE c.status IN ('sent', 'delivered', 'opened')
            AND c.reply_at IS NULL
            AND c.sent_at IS NOT NULL
-           AND c.sent_at < ?
+           AND replace(replace(c.sent_at,'T',' '),'Z','') < ?
            AND COALESCE(c.follow_up_count, 0) = ?
-           AND (c.last_send_attempt_at IS NULL OR c.last_send_attempt_at < ?)
+           AND (c.last_send_attempt_at IS NULL OR replace(replace(c.last_send_attempt_at,'T',' '),'Z','') < ?)
          LIMIT 20`,
         [cutoff, step, inFlightCutoff]
       );
@@ -146,7 +146,7 @@ async function tick({ query, exec, queryOne, mailAgent, uuidv4, jobQueue }) {
         const claim = await exec(
           `UPDATE contacts SET last_send_attempt_at = ?
            WHERE id = ? AND COALESCE(follow_up_count, 0) = ? AND reply_at IS NULL
-             AND (last_send_attempt_at IS NULL OR last_send_attempt_at < ?)`,
+             AND (last_send_attempt_at IS NULL OR replace(replace(last_send_attempt_at,'T',' '),'Z','') < ?)`,
           [nowIso, contact.id, step, inFlightCutoff]
         );
         if ((claim.rowCount || 0) === 0) continue; // already enqueued / advanced

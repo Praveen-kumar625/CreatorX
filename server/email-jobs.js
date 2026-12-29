@@ -298,12 +298,12 @@ function register({ jobQueue, query, queryOne, exec, mailAgent }) {
   // (claimed, then the worker died mid-send) for >30 minutes as failed so
   // the UI shows a clear error instead of an endless spinner.
   jobQueue.register('email.sync_status', async () => {
-    const cutoff = new Date(Date.now() - 30 * 60 * 1000).toISOString();
+    const cutoff = new Date(Date.now() - 30 * 60 * 1000).toISOString().slice(0, 19).replace('T', ' ');
     const result = await exec(
       `UPDATE contacts
        SET status = 'failed', send_error = COALESCE(send_error, 'Timed out waiting for send')
-       WHERE status IN ('pending', 'sending') AND (last_send_attempt_at IS NULL OR last_send_attempt_at < ?)`,
-      [cutoff]
+       WHERE (status = 'pending' AND ((last_send_attempt_at IS NULL AND replace(replace(created_at,'T',' '),'Z','') < ?) OR replace(replace(last_send_attempt_at,'T',' '),'Z','') < ?)) OR (status = 'sending' AND last_send_attempt_at IS NOT NULL AND replace(replace(last_send_attempt_at,'T',' '),'Z','') < ?)`,
+      [cutoff, cutoff, cutoff]
     );
     return { cleared: result.rowCount || 0 };
   });

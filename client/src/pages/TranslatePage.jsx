@@ -82,7 +82,8 @@ export default function TranslatePage() {
       const r = await api.translate(body);
       setResult(r);
       const readyCount = r.translations?.length || 0;
-      toast.success(readyCount === 1 ? t('translate.ready_one') : t('translate.ready', { count: readyCount }));
+      if (readyCount === 0) toast.error(t('translate.copy_failed'));
+      else toast.success(readyCount === 1 ? t('translate.ready_one') : t('translate.ready', { count: readyCount }));
     } catch (e) {
       toast.error(e.message);
     }
@@ -90,7 +91,8 @@ export default function TranslatePage() {
   }
 
   function copy(text) {
-    navigator.clipboard?.writeText(text).then(
+    if (!navigator.clipboard) { toast.error(t('translate.copy_failed')); return; }
+    navigator.clipboard.writeText(text).then(
       () => toast.success(t('translate.copied')),
       () => toast.error(t('translate.copy_failed')),
     );

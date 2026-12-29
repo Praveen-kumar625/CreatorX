@@ -5,15 +5,8 @@ import { ymdLocal } from '../utils/datetime';
 import Modal from '../components/Modal';
 import ErrorCard from '../components/ErrorCard';
 import { CalendarDays } from 'lucide-react';
-
-const BASE = import.meta.env.VITE_API_BASE || '/api';
-
-function authHeaders() {
-  const ws = window.__CreatorX_workspace_id;
-  const h = { 'Content-Type': 'application/json' };
-  if (ws) h['X-Workspace-Id'] = ws;
-  return h;
-}
+import { api } from '../api/client';
+import { useToast } from '../components/Toast';
 
 function startOfMonth(d) { return new Date(d.getFullYear(), d.getMonth(), 1); }
 function addDays(d, n) { const x = new Date(d); x.setDate(x.getDate() + n); return x; }
@@ -37,14 +30,15 @@ export default function CalendarPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [selected, setSelected] = useState(null);
+  const [dayList, setDayList] = useState(null);
+  const [cancelling, setCancelling] = useState(false);
+  const toast = useToast();
   const { t } = useI18n();
 
   const reload = async () => {
     setLoading(true); setError(null);
     try {
-      const res = await fetch(`${BASE}/scheduled-publishes?limit=500`, { headers: authHeaders() , credentials: 'same-origin'});
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const r = await res.json();
+      const r = await api.listScheduledPublishes({ limit: 500 });
       setItems(r.items || []);
     } catch (e) { setError(e); }
     setLoading(false);
@@ -93,6 +87,7 @@ export default function CalendarPage() {
           <button onClick={() => setCursor(startOfMonth(new Date()))} style={{ ...btnStyle, marginLeft: 8 }}>{t('calendar.today')}</button>
           <button
             onClick={reload}
+            disabled={loading}
             style={{ ...btnStyle, marginLeft: 8 }}
             aria-label={t('common.retry')}
             title={t('common.retry')}
@@ -104,6 +99,9 @@ export default function CalendarPage() {
 
       {error && <ErrorCard error={error} onRetry={reload} compact />}
       {loading && <div style={{ color: 'var(--text-secondary)', marginBottom: 12 }}>{t('common.loading')}</div>}
+      {!loading && !error && items.length === 0 && (
+        <div style={{ color: 'var(--text-secondary)', marginBottom: 12 }}>{t('calendar.no_title')} — 0</div>
+      )}
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 1, background: 'var(--border)', borderRadius: 8, overflow: 'hidden' }}>
         {weekdayKeys.map(k => (
@@ -140,7 +138,12 @@ export default function CalendarPage() {
                   {(it.content_snapshot?.title || it.content_snapshot?.body || t('calendar.no_title')).slice(0, 26)}
                 </button>
               ))}
-              {dayItems.length > 4 && <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>{t('calendar.more', { count: dayItems.length - 4 })}</div>}
+              {dayItems.length > 4 && (
+                <button type="button" onClick={() => setDayList(dayItems)}
+                  style={{ fontSize: 10, color: 'var(--accent)', background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}>
+                  {t('calendar.more', { count: dayItems.length - 4 })}
+                </button>
+              )}
             </div>
           );
         })}
@@ -180,7 +183,36 @@ export default function CalendarPage() {
               <pre style={{ fontSize: 11, color: 'var(--text-secondary)', overflow: 'auto' }}>{JSON.stringify(selected.result, null, 2)}</pre>
             </details>
           )}
-          <button onClick={() => setSelected(null)} style={{ marginTop: 16, ...btnStyle }}>{t('calendar.close')}</button>
+          <div style={{ display: 'flex', gap: 8, marginTop: 16 }}>
+            <button onClick={() => setSelected(null)} style={btnStyle}>{t('calendar.close')}</button>
+            {selected.status === 'pending' && (
+              <button disabled={cancelling} style={{ ...btnStyle, color: 'var(--danger)' }} onClick={async () => {
+                setCancelling(true);
+                try {
+                  await api.cancelScheduledPublish(selected.id);
+                  toast.success(t('common.success'));
+                  setSelected(null);
+                  await reload();
+                } catch (e) { toast.error(e.message); }
+                setCancelling(false);
+              }}>{t('common.cancel')}</button>
+            )}
+          </div>
+        </Modal>
+      )}
+      {dayList && (
+        <Modal onClose={() => setDayList(null)} labelledBy="calendar-day-title"
+          overlayClassName="" className=""
+          overlayStyle={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 100 }}
+          style={{ background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: 'var(--radius)', padding: 24, maxWidth: 480, width: '90%', maxHeight: '80vh', overflow: 'auto' }}>
+          <h3 id="calendar-day-title" style={{ marginTop: 0 }}>{t('calendar.title')}</h3>
+          {dayList.map(it => (
+            <button key={it.id} type="button" onClick={() => { setDayList(null); setSelected(it); }}
+              style={{ display: 'block', width: '100%', textAlign: 'left', padding: '8px 10px', marginBottom: 6, background: 'var(--bg-input)', border: '1px solid var(--border)', borderRadius: 6, cursor: 'pointer', color: 'var(--text-primary)' }}>
+              {new Date(it.scheduled_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} — {(it.content_snapshot?.title || it.content_snapshot?.body || t('calendar.no_title')).slice(0, 60)}
+            </button>
+          ))}
+          <button onClick={() => setDayList(null)} style={{ marginTop: 8, ...btnStyle }}>{t('calendar.close')}</button>
         </Modal>
       )}
     </div>

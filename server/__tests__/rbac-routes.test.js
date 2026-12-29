@@ -200,11 +200,7 @@ const UNGATED_ALLOWLIST = new Set([
   'GET /api/agents/runs/:runId/stream',
   // SSE stream: same contract, resolved from the conductor_plans row
   'GET /api/conductor/plans/:id/stream',
-  // Platform-level ops counters — outside workspace context, so a permission
-  // check here would fall back to the global users.role rather than the
-  // workspace role and read as a stricter guarantee than it is.
-  'GET /api/quota/youtube', 'GET /api/quota/apify',
-  'GET /api/queue/stats', 'GET /api/cache/stats', 'GET /api/apify/status',
+  'GET /api/apify/status',
   // Public release notes
   'GET /api/changelog',
 ]);
@@ -232,6 +228,9 @@ const PLATFORM_ADMIN_ROUTES = [
   // A workspace-role check would be self-granting here (anyone can create a
   // workspace where they are admin), so this needs the global users.role.
   'POST /api/marketplace/contribute',
+  // Global ops counters: any authenticated viewer could read them before.
+  'GET /api/quota/youtube', 'GET /api/quota/apify',
+  'GET /api/queue/stats', 'GET /api/cache/stats',
 ];
 
 for (const routeKey of PLATFORM_ADMIN_ROUTES) {

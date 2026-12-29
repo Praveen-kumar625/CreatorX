@@ -1,5 +1,5 @@
 /* Author: Praveen Kumar Jayswal */
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useWorkspace } from '../WorkspaceContext';
 import { useToast } from './Toast';
@@ -14,6 +14,16 @@ import { api } from '../api/client';
 export default function WorkspaceSwitcher() {
   const { workspaces, currentId, currentWorkspace, switchWorkspace, refresh } = useWorkspace();
   const [showMenu, setShowMenu] = useState(false);
+  const rootRef = useRef(null);
+  const triggerRef = useRef(null);
+  useEffect(() => {
+    if (!showMenu) return;
+    const onDoc = (e) => { if (rootRef.current && !rootRef.current.contains(e.target)) setShowMenu(false); };
+    const onKey = (e) => { if (e.key === 'Escape') { setShowMenu(false); triggerRef.current?.focus(); } };
+    document.addEventListener('mousedown', onDoc);
+    document.addEventListener('keydown', onKey);
+    return () => { document.removeEventListener('mousedown', onDoc); document.removeEventListener('keydown', onKey); };
+  }, [showMenu]);
   const toast = useToast();
   const navigate = useNavigate();
   const { prompt: promptDialog } = useConfirm();
@@ -35,13 +45,18 @@ export default function WorkspaceSwitcher() {
   }
 
   return (
-    <div style={{ position: 'relative', padding: '14px 16px', borderBottom: '1px solid var(--border)' }}>
-      <div
-        onClick={() => workspaces.length > 1 || true ? setShowMenu(v => !v) : null}
+    <div ref={rootRef} style={{ position: 'relative', padding: '14px 16px', borderBottom: '1px solid var(--border)' }}>
+      <button
+        ref={triggerRef}
+        type="button"
+        aria-haspopup="menu"
+        aria-expanded={showMenu}
+        onClick={() => setShowMenu(v => !v)}
         style={{
-          display: 'flex', alignItems: 'center', gap: '10px',
+          display: 'flex', alignItems: 'center', gap: '10px', width: '100%',
           cursor: 'pointer', padding: '8px 12px', borderRadius: '8px',
           background: showMenu ? 'var(--bg-card)' : 'transparent',
+          border: 'none', color: 'inherit', font: 'inherit', textAlign: 'left',
           transition: 'background 0.15s',
         }}
       >
@@ -64,10 +79,10 @@ export default function WorkspaceSwitcher() {
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="14" height="14" style={{ opacity: 0.5, transform: showMenu ? 'rotate(180deg)' : 'none', transition: 'transform 0.15s' }}>
           <polyline points="6 9 12 15 18 9"/>
         </svg>
-      </div>
+      </button>
 
       {showMenu && (
-        <div style={{
+        <div role="menu" style={{
           position: 'absolute', top: '100%', left: 8, right: 8, marginTop: 4,
           background: 'var(--bg-secondary)', border: '1.5px solid var(--ink)', color: 'var(--ink)',
           borderRadius: 8, padding: 4, zIndex: 120,
@@ -75,11 +90,13 @@ export default function WorkspaceSwitcher() {
           animation: 'fadeIn 0.12s ease',
         }}>
           {workspaces.map(w => (
-            <div
+            <button
               key={w.id}
+              type="button" role="menuitem"
               onClick={() => { setShowMenu(false); if (w.id !== currentId) switchWorkspace(w.id); }}
               style={{
                 padding: '10px 12px', fontSize: 13, borderRadius: 6, cursor: 'pointer',
+                width: '100%', border: 'none', font: 'inherit', textAlign: 'left',
                 background: w.id === currentId ? 'var(--accent-light)' : 'transparent',
                 color: w.id === currentId ? 'var(--accent)' : 'var(--text-primary)',
                 display: 'flex', justifyContent: 'space-between', alignItems: 'center',
@@ -92,31 +109,35 @@ export default function WorkspaceSwitcher() {
                 <div style={{ fontSize: 11, color: '#c9d1a8' }}>{t(`roles.${w.role || 'member'}`)}</div>
               </div>
               {w.id === currentId && <span style={{ fontSize: 12 }}>✓</span>}
-            </div>
+            </button>
           ))}
           <div style={{ height: 1, background: 'var(--border)', margin: '4px 0' }} />
-          <div
+          <button
+            type="button" role="menuitem"
             onClick={() => { setShowMenu(false); handleCreate(); }}
             style={{
               padding: '10px 12px', fontSize: 13, borderRadius: 6, cursor: 'pointer',
+              width: '100%', border: 'none', font: 'inherit', textAlign: 'left',
               color: 'var(--text-secondary)',
             }}
             onMouseEnter={e => e.currentTarget.style.background = 'var(--bg-card)'}
             onMouseLeave={e => e.currentTarget.style.background = 'transparent'}
           >
             {t('workspace_switcher.new_workspace')}
-          </div>
-          <div
+          </button>
+          <button
+            type="button" role="menuitem"
             onClick={() => { setShowMenu(false); navigate('/workspace/settings'); }}
             style={{
               padding: '10px 12px', fontSize: 13, borderRadius: 6, cursor: 'pointer',
+              width: '100%', border: 'none', font: 'inherit', textAlign: 'left',
               color: 'var(--text-secondary)',
             }}
             onMouseEnter={e => e.currentTarget.style.background = 'var(--bg-card)'}
             onMouseLeave={e => e.currentTarget.style.background = 'transparent'}
           >
             {t('workspace_switcher.settings')}
-          </div>
+          </button>
         </div>
       )}
     </div>

@@ -181,12 +181,13 @@ async function authMiddleware(req, res, next) {
     req.authSource = source;
     next();
   } catch (e) {
-    return res.status(500).json({ error: 'Auth error: ' + e.message });
+    return res.status(500).json({ error: 'Auth error' });
   }
 }
 
 async function registerUser(email, password, name) {
-  const existing = await queryOne('SELECT id FROM users WHERE email = ?', [email]);
+  email = String(email || '').trim().toLowerCase();
+  const existing = await queryOne('SELECT id FROM users WHERE LOWER(email) = ?', [email]);
   if (existing) return { error: 'Email already registered' };
   const id = uuidv4();
   const passwordHash = hashPassword(password);
@@ -196,14 +197,18 @@ async function registerUser(email, password, name) {
 }
 
 async function loginUser(email, password) {
+  email = String(email || '').trim().toLowerCase();
+  if (typeof password !== 'string' || !password) return { error: 'Invalid email or password' };
   // Check rate limit
   const rateCheck = checkLoginRateLimit(email);
   if (!rateCheck.allowed) {
     return { error: `Too many login attempts. Please try again in ${rateCheck.remainingMin} minutes.` };
   }
 
-  const user = await queryOne('SELECT * FROM users WHERE email = ?', [email]);
+  const user = await queryOne('SELECT * FROM users WHERE LOWER(email) = ?', [email]);
   if (!user) {
+    // Dummy verify so unknown-email timing matches wrong-password timing.
+    try { verifyPassword(password, '$2a$12$invalidinvalidinvalidinvalidinvalidinvalidinvalidinv'); } catch { }
     recordLoginAttempt(email, false);
     return { error: 'Invalid email or password' };
   }

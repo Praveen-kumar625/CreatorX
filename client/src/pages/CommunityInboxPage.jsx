@@ -1,5 +1,5 @@
 /* Author: Praveen Kumar Jayswal */
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { api } from '../api/client';
 import { useToast } from '../components/Toast';
 import { useI18n, enumLabel } from '../i18n';
@@ -25,12 +25,15 @@ export default function CommunityInboxPage() {
 
   useEffect(() => { load(); }, [statusFilter, platformFilter]);
 
+  const loadSeq = useRef(0);
   async function load() {
+    const seq = ++loadSeq.current;
     try {
       const params = {};
       if (statusFilter) params.status = statusFilter;
       if (platformFilter) params.platform = platformFilter;
       const r = await api.listInboxMessages(params);
+      if (seq !== loadSeq.current) return; // stale filter response
       setMessages(r.messages || []);
       setByStatus(r.by_status || {});
       if (selected && !(r.messages || []).some(m => m.id === selected.id)) setSelected(null);
@@ -39,9 +42,18 @@ export default function CommunityInboxPage() {
   }
 
   async function runAgent(action, extra = {}) {
+    // POST returns immediately with status 'running' — poll to a terminal
+    // state so success toasts mean the agent actually finished.
     const r = await api.runAgent('community', { action, ...extra });
-    await new Promise(res => setTimeout(res, 1200));
-    return r;
+    if (!r.runId) return r;
+    const deadline = Date.now() + 120000;
+    for (;;) {
+      const run = await api.getAgentRun(r.runId);
+      if (run.status === 'complete') return run;
+      if (run.status === 'error') throw new Error(run.error || 'Agent run failed');
+      if (Date.now() > deadline) throw new Error('Agent is still running — check back shortly');
+      await new Promise(res => setTimeout(res, 1500));
+    }
   }
 
   async function handleFetch() {
@@ -88,6 +100,7 @@ export default function CommunityInboxPage() {
       const r = await api.listInboxMessages({ status: statusFilter, platform: platformFilter });
       const updated = (r.messages || []).find(m => m.id === msg.id);
       if (updated) setSelected(updated);
+      if (!updated?.draft_reply) throw new Error('Draft was not generated');
       toast.success(t('inbox.toast_draft_gen'));
     } catch (e) { toast.error(e.message); }
     setDraftBusy(false);
@@ -110,7 +123,7 @@ export default function CommunityInboxPage() {
     try {
       await api.updateInboxMessage(selected.id, { draft_reply: selected.draft_reply || '' });
       toast.success(t('inbox.toast_draft_saved'));
-      load();
+      await load();
     } catch (e) { toast.error(e.message); }
   }
 

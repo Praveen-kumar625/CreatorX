@@ -181,7 +181,7 @@ Produce a plan that achieves the goal using these agents. Call create_plan with 
 function estimatePlanCost(plan) {
   let totalUsdCents = 0;
   let totalQuotaUnits = 0;
-  for (const step of plan.steps || []) {
+  for (const step of plan?.steps || []) {
     const est = runtime.estimateCost(step.agent, step.input);
     if (est) {
       totalUsdCents += est.usdCents || 0;

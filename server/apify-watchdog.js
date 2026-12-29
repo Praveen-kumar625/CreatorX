@@ -17,7 +17,9 @@ const STUCK_THRESHOLD_MINUTES = parseInt(process.env.APIFY_STUCK_MINUTES) || 60;
 async function reapStuckRuns({ exec, query }) {
   // SQLite + Postgres both accept this datetime arithmetic when expressed as
   // a parameter rather than a literal interval.
-  const cutoff = new Date(Date.now() - STUCK_THRESHOLD_MINUTES * 60 * 1000).toISOString();
+  // CURRENT_TIMESTAMP text is 'YYYY-MM-DD HH:MM:SS'; an ISO 'T...Z' cutoff
+  // compares wrong on SQLite (space < 'T' => same-day rows look ancient).
+  const cutoff = new Date(Date.now() - STUCK_THRESHOLD_MINUTES * 60 * 1000).toISOString().slice(0, 19).replace('T', ' ');
   let reaped = 0;
   try {
     if (typeof query === 'function') {
@@ -28,7 +30,7 @@ async function reapStuckRuns({ exec, query }) {
       const rows = r.rows || [];
       for (const row of rows) {
         await exec(
-          `UPDATE apify_runs SET status='timeout', error_message=?, finished_at=CURRENT_TIMESTAMP WHERE id=?`,
+          `UPDATE apify_runs SET status='timeout', error_message=?, finished_at=CURRENT_TIMESTAMP WHERE id=? AND status='running'`,
           [`Reaped by watchdog after ${STUCK_THRESHOLD_MINUTES} min`, row.id]
         );
         reaped++;

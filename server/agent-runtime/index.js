@@ -91,7 +91,7 @@ function createRun(agentId, input, ctx = {}) {
   const agent = registry.get(agentId);
   if (!agent) throw new Error(`Unknown agent: ${agentId}`);
 
-  const runId = uuidv4();
+  const runId = ctx.runId || uuidv4();
   const emitter = new EventEmitter();
   streamers.set(runId, emitter);
 
@@ -112,10 +112,20 @@ function createRun(agentId, input, ctx = {}) {
     ...ctx,
   };
 
-  // Kick off the run asynchronously; the caller wires the emitter to SSE.
-  // setImmediate gives the caller one turn of the event loop to attach listeners
-  // before any event fires. Without this, synchronous agents race the listener attach.
-  setImmediate(async () => {
+  // Deferred start: callers that persist the run row first (so a fast agent
+  // cannot complete before its row exists) pass autoStart:false, attach
+  // listeners, then call start(). Default keeps the old setImmediate kickoff.
+  let started = false;
+  let terminal = false;
+  const emitTerminal = (type, data) => {
+    if (terminal) return;
+    terminal = true;
+    runCtx.emit(type, data);
+  };
+  const start = () => {
+    if (started) return;
+    started = true;
+    setImmediate(async () => {
     const startedAt = Date.now();
     let cost = { tokens: 0, usdCents: 0 };
     try {
@@ -129,7 +139,11 @@ function createRun(agentId, input, ctx = {}) {
           if (event?.type === 'complete') {
             output = event.data?.output;
             if (event.data?.cost) cost = event.data.cost;
+            // Terminal is emitted once by emitTerminal below — forwarding the
+            // agent's own complete too made clients see it twice.
+            continue;
           }
+          if (event?.type === 'error') { emitTerminal('error', event.data || {}); continue; }
           emitter.emit('event', { ...event, timestamp: new Date().toISOString() });
         }
       } else {
@@ -146,16 +160,17 @@ function createRun(agentId, input, ctx = {}) {
         }
       }
 
-      if (output !== undefined) {
-        runCtx.emit('complete', { output, cost, durationMs: Date.now() - startedAt });
-      }
+      // Always emit a terminal event — output===undefined used to leave
+      // clients (and conductor steps) hanging with no outcome.
+      emitTerminal('complete', { output: output === undefined ? null : output, cost, durationMs: Date.now() - startedAt });
     } catch (e) {
-      runCtx.emit('error', {
+      emitTerminal('error', {
         message: e.message || String(e),
         code: e.code,
         retryable: e.retryable === true,
       });
     } finally {
+      clearTimeout(deadline);
       // Close the stream after a short delay so SSE clients can flush
       setTimeout(() => {
         emitter.emit('event', { type: 'closed', data: {}, timestamp: new Date().toISOString() });
@@ -163,9 +178,20 @@ function createRun(agentId, input, ctx = {}) {
         streamers.delete(runId);
       }, 100);
     }
-  });
+    });
+  };
+  // Hard deadline: a hung agent must not strand its run row (or a conductor
+  // wave) forever. The agent itself cannot be cancelled, but the run gets a
+  // terminal error and late events are dropped by emitTerminal/listeners.
+  const deadlineMs = ctx.timeoutMs || 10 * 60 * 1000;
+  const deadline = setTimeout(() => {
+    emitTerminal('error', { message: `Agent timed out after ${Math.round(deadlineMs / 1000)}s`, code: 'AGENT_TIMEOUT', retryable: true });
+    setTimeout(() => { emitter.removeAllListeners(); streamers.delete(runId); }, 100);
+  }, deadlineMs);
+  deadline.unref?.();
+  if (ctx.autoStart !== false) start();
 
-  return { runId, stream: emitter };
+  return { runId, stream: emitter, start };
 }
 
 function getRunStream(runId) {

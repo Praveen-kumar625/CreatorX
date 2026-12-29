@@ -1,6 +1,6 @@
 /* Author: Praveen Kumar Jayswal */
 import React, { useState, useEffect, useRef } from 'react';
-import { api, csrfHeaders } from '../api/client';
+import { api, csrfHeaders, API_BASE } from '../api/client';
 import { useToast } from '../components/Toast';
 import { useConfirm } from '../components/ConfirmDialog';
 import { useI18n } from '../i18n';
@@ -79,6 +79,7 @@ export default function ConnectionsPage() {
       // user having to do anything.
       if (gmailMsgHandlerRef.current) window.removeEventListener('message', gmailMsgHandlerRef.current);
       const onMsg = (e) => {
+        if (e.origin !== window.location.origin) return;
         if (e?.data?.type === 'gmail-oauth-complete') {
           window.removeEventListener('message', onMsg);
           if (gmailMsgHandlerRef.current === onMsg) gmailMsgHandlerRef.current = null;
@@ -218,7 +219,7 @@ export default function ConnectionsPage() {
       const ws = window.__CreatorX_workspace_id;
       const headers = { 'Content-Type': 'application/json', ...csrfHeaders('POST') };
       if (ws) headers['X-Workspace-Id'] = ws;
-      const r = await fetch(`/api/publish/connect/${apiKeyModal.id}`, {
+      const r = await fetch(`${API_BASE}/publish/connect/${apiKeyModal.id}`, {
         method: 'POST', headers, credentials: 'same-origin', body: JSON.stringify({ fields }),
       });
       const data = await r.json();

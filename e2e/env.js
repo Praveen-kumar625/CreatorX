@@ -85,6 +85,19 @@ function serverEnv(extra = {}) {
     SENTRY_DSN: '',
     OTEL_EXPORTER_OTLP_ENDPOINT: '',
     REDIS_URL: '',
+    // Behaviour switches + remaining providers: a developer .env must not
+    // leak into the suite (BASE_PATH alone would break /healthz probing).
+    ALLOW_PUBLIC_REGISTRATION: 'false',
+    BASE_PATH: '',
+    SCRAPING_ENABLED: 'false',
+    SCHEDULER_ENABLED: 'false',
+    MAILBOX_ENCRYPTION_KEY: '',
+    STRIPE_SECRET_KEY: '',
+    ELEVENLABS_API_KEY: '',
+    VOLCENGINE_ARK_API_KEY: '',
+    OAUTH_CALLBACK_BASE: '',
+    APP_BASE_URL: '',
+    CORS_ORIGINS: '',
 
     ...extra,
   };

@@ -1,5 +1,5 @@
-/* Author: Praveen Kumar Jayswal */
 #!/usr/bin/env node
+/* Author: Praveen Kumar Jayswal */
 /**
  * Rotate the MAILBOX_ENCRYPTION_KEY used for at-rest credential encryption.
  *

@@ -37,6 +37,8 @@ export default function ConductorPage() {
   const [usingFallback, setUsingFallback] = useState(false);
 
   const planAbortRef = useRef(null);
+  const planGenRef = useRef(0);
+  const watchdogRef = useRef(null);
   const approvePollRef = useRef(null);
   // One EventSource at a time, ref-tracked so it is closed before reopening
   // and on unmount (PR #13 lifecycle discipline).
@@ -72,6 +74,7 @@ export default function ConductorPage() {
   useEffect(() => { loadRecent(); }, []);
 
   const closeStream = useCallback(() => {
+    if (watchdogRef.current) { clearTimeout(watchdogRef.current); watchdogRef.current = null; }
     if (streamRef.current) {
       try {
         // Drop onerror first: a close() can otherwise surface as an error and
@@ -124,6 +127,14 @@ export default function ConductorPage() {
       });
     }
     es.onerror = () => { closeStream(); onStreamError?.(); };
+    // Silent-stream watchdog: an open stream with no events for 60s is
+    // treated as dead and handed to the polling fallback.
+    const armWatchdog = () => {
+      if (watchdogRef.current) clearTimeout(watchdogRef.current);
+      watchdogRef.current = setTimeout(() => { closeStream(); onStreamError?.(); }, 60000);
+    };
+    armWatchdog();
+    for (const type of Object.keys(events)) es.addEventListener(type, armWatchdog);
     return es;
   }
 
@@ -166,13 +177,17 @@ export default function ConductorPage() {
     if (!goal.trim()) return;
     resetPlanUi();
     setIsPlanning(true);
+    setBuildPhases([{ phase: 'contacting_server' }]);
+    const gen = ++planGenRef.current;
     if (!supportsSse()) return handlePlanBlocking();
 
     let planId;
     try {
       const r = await api.conductorPlanStart(goal.trim());
+      if (planGenRef.current !== gen) return; // cancelled while POST was in flight
       planId = r.planId;
     } catch (e) {
+      if (planGenRef.current !== gen) return;
       // Toast + keep the message for the inline error card next to the
       // button so a failed POST is never silent.
       setPlanError(toastApiError(e, toast, t) || t('common.error'));
@@ -253,6 +268,7 @@ export default function ConductorPage() {
   }
 
   function handleCancelPlan() {
+    planGenRef.current++;
     if (planAbortRef.current) {
       planAbortRef.current.abort();
       planAbortRef.current = null;
@@ -284,6 +300,10 @@ export default function ConductorPage() {
     closeStream();
     stopPolling();
     setIsRunning(false);
+    if (summary && summary.status === 'awaiting_step_approval') {
+      setAwaitingGate(true);
+      toast.warning(t('conductor.requires_approval'));
+    }
     if (summary && summary.status === 'error') {
       const failed = (summary.failed || 0) + (summary.skipped || 0);
       const msg = t('conductor.run_failed', {
@@ -300,8 +320,10 @@ export default function ConductorPage() {
     loadRecent();
   }
 
-  async function handleApprove() {
+  const [awaitingGate, setAwaitingGate] = useState(false);
+  async function handleApprove(approveGated = false) {
     if (!currentPlan?.planId) return;
+    setAwaitingGate(false);
     const planId = currentPlan.planId;
     setIsRunning(true);
     setRunError('');
@@ -312,7 +334,7 @@ export default function ConductorPage() {
     })));
 
     try {
-      await api.conductorRun(planId);
+      await api.conductorRun(planId, approveGated ? { approve_gated: true } : {});
       toast.success(t('conductor.executing_bg'));
     } catch (e) {
       toastApiError(e, toast, t);
@@ -342,6 +364,7 @@ export default function ConductorPage() {
         step_complete: (d) => patchStep(d.stepId, { status: 'complete', summary: d.summary, usdCents: d.usdCents, message: null }),
         step_failed: (d) => patchStep(d.stepId, { status: 'error', error: d.error, message: null }),
         step_skipped: (d) => patchStep(d.stepId, { status: 'skipped', error: d.reason, message: null }),
+        step_awaiting_approval: (d) => patchStep(d.stepId, { status: 'awaiting_approval', agent: d.agent, stage: d.stage }),
         plan_complete: (d) => { settled = true; finishRun(planId, d); },
         plan_state: fallback,
         closed: () => { closeStream(); fallback(); },
@@ -360,6 +383,9 @@ export default function ConductorPage() {
       try {
         const p = await api.getConductorPlan(planId);
         failures = 0;
+        if (p.status === 'awaiting_step_approval') {
+          stopPolling(); setIsRunning(false); setAwaitingGate(true); setInspectedPlan(p); loadRecent(); return;
+        }
         if (p.status === 'complete' || p.status === 'error' || tries > 60) {
           stopPolling();
           setIsRunning(false);
@@ -394,6 +420,7 @@ export default function ConductorPage() {
 
   function phaseLabel(p) {
     switch (p.phase) {
+      case 'contacting_server': return t('conductor.phase_contacting_server');
       case 'collecting_agents': return t('conductor.phase_collecting_agents', { count: p.agentCount ?? 0 });
       case 'calling_llm': return t('conductor.phase_calling_llm', { provider: p.provider || '—', model: p.model || '—' });
       case 'parsing_plan': return t('conductor.phase_parsing_plan');
@@ -565,8 +592,8 @@ export default function ConductorPage() {
             </div>
           )}
           <div className="btn-group">
-            <button className="btn btn-primary" onClick={handleApprove} disabled={isRunning}>
-              {isRunning ? t('conductor.running') : t('conductor.approve_run')}
+            <button className="btn btn-primary" onClick={() => handleApprove(awaitingGate)} disabled={isRunning}>
+              {isRunning ? t('conductor.running') : awaitingGate ? t('conductor.requires_approval') : t('conductor.approve_run')}
             </button>
             <button className="btn btn-secondary" onClick={() => { setCurrentPlan(null); setGoal(''); }} disabled={isRunning}>
               {t('common.cancel')}
@@ -628,6 +655,29 @@ export default function ConductorPage() {
               </div>
             ))}
           </div>
+        </div>
+      )}
+
+      {inspectedPlan && !inspectedPlan.plan?.stepResults && (
+        <div className="card" style={{ marginTop: 16 }}>
+          <div className="card-header">
+            <h3>{inspectedPlan.goal}</h3>
+            <span className="badge badge-gray">{t(`conductor.status_${inspectedPlan.status}`)}</span>
+          </div>
+          {inspectedPlan.plan?.error && (
+            <div role="alert" style={{ fontSize: 13, color: 'var(--danger)' }}>{inspectedPlan.plan.error}</div>
+          )}
+          {inspectedPlan.plan?.rationale && (
+            <div style={{ fontSize: 13, lineHeight: 1.5, marginBottom: 10 }}>{inspectedPlan.plan.rationale}</div>
+          )}
+          {(inspectedPlan.plan?.steps || []).map((step, i) => (
+            <div key={step.id || i} style={{ fontSize: 13, padding: '6px 0', borderTop: '1px solid var(--border)' }}>
+              {i + 1}. <strong>{step.agent}</strong>
+            </div>
+          ))}
+          {(!inspectedPlan.plan?.steps?.length && !inspectedPlan.plan?.error) && (
+            <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>{t('conductor.no_plans')}</div>
+          )}
         </div>
       )}
 

@@ -187,6 +187,7 @@ app.use(compression({
     // Don't compress CSV downloads — Content-Disposition: attachment files are
     // usually streamed to disk, compression adds CPU with little benefit
     if (req.path.endsWith('/export')) return false;
+    if (req.path.endsWith('/stream')) return false; // SSE frames must flush immediately
     return compression.filter(req, res);
   },
 }));
@@ -459,7 +460,7 @@ app.post(`${BASE_PATH}/api/auth/forgot-password`, authLimiter, async (req, res) 
 
     // Build reset link. Use the request's origin if available; fall back to
     // OAUTH_CALLBACK_BASE which we already maintain for SSO redirects.
-    const origin = req.headers.origin || process.env.OAUTH_CALLBACK_BASE || `https://${req.headers.host}`;
+    const origin = process.env.APP_BASE_URL || process.env.OAUTH_CALLBACK_BASE || `https://${req.headers.host}`;
     const link = `${origin}${BASE_PATH}/#/reset-password?token=${encodeURIComponent(token)}`;
 
     // Best-effort email. If it fails we still return ok to the client; the
@@ -510,8 +511,12 @@ app.post(`${BASE_PATH}/api/auth/reset-password`, authLimiter, async (req, res) =
     const bcrypt = require('bcryptjs');
     const rounds = parseInt(process.env.BCRYPT_ROUNDS) || 12;
     const newHash = bcrypt.hashSync(password, rounds);
+    const consumed = await exec('UPDATE password_reset_tokens SET used_at = CURRENT_TIMESTAMP WHERE id = ? AND used_at IS NULL', [row.id]);
+    if (!consumed || consumed.rowCount !== 1) return res.status(410).json({ error: 'Token already used', code: 'TOKEN_USED' });
     await exec('UPDATE users SET password_hash = ? WHERE id = ?', [newHash, row.user_id]);
-    await exec('UPDATE password_reset_tokens SET used_at = CURRENT_TIMESTAMP WHERE id = ?', [row.id]);
+    // A reset must kick out existing sessions and kill other reset tokens.
+    await exec('DELETE FROM sessions WHERE user_id = ?', [row.user_id]).catch(() => {});
+    await exec('UPDATE password_reset_tokens SET used_at = CURRENT_TIMESTAMP WHERE user_id = ? AND used_at IS NULL', [row.user_id]).catch(() => {});
 
     res.json({ ok: true });
   } catch (e) {
@@ -755,7 +760,7 @@ app.post(`${BASE_PATH}/api/workspaces/:id/members`, authMiddleware, async (req, 
        VALUES (?, ?, ?, ?, ?, ?, ?)`,
       [inviteId, req.params.id, email, role, hashInviteToken(token), req.user.id, expiresAt]
     );
-    const origin = req.headers.origin || `https://${req.headers.host}`;
+    const origin = process.env.APP_BASE_URL || process.env.OAUTH_CALLBACK_BASE || `https://${req.headers.host}`;
     const link = `${origin}${BASE_PATH}/#/accept-invite?token=${token}`;
 
     // Best-effort: also email the invitee. Admins still get the link in the
@@ -1627,7 +1632,9 @@ app.patch(`${BASE_PATH}/api/contacts/:id/workflow`, rbac.requirePermission('cont
   try {
     const updates = [];
     const params = [];
-    const fields = ['contract_status', 'contract_url', 'content_status', 'content_url', 'content_due_date', 'payment_amount', 'payment_status', 'status'];
+    // 'status' deliberately excluded: it is the email state machine, and
+    // setting it here bypassed email.send and could reset sent->draft.
+    const fields = ['contract_status', 'contract_url', 'content_status', 'content_url', 'content_due_date', 'payment_amount', 'payment_status'];
     for (const f of fields) {
       if (req.body[f] !== undefined) { updates.push(`${f}=?`); params.push(req.body[f]); }
     }
@@ -1665,19 +1672,27 @@ app.post(`${BASE_PATH}/api/contacts/:id/send`, rbac.requirePermission('email.sen
       return res.status(400).json({ error: 'Email subject/body is empty — generate or edit first' });
     }
 
-    // Mark pending so UI reflects in-flight state immediately.
-    await s.exec(
-      `UPDATE contacts SET status='pending', send_error=NULL WHERE id=? AND workspace_id=?`,
+    // CAS into pending: only from a sendable state. Unconditional flips let
+    // a second send/retry re-queue a contact whose provider call was already
+    // in flight ('sending') or done ('sent') — duplicate emails.
+    const claimed = await s.exec(
+      `UPDATE contacts SET status='pending', send_error=NULL, last_send_attempt_at=CURRENT_TIMESTAMP
+       WHERE id=? AND workspace_id=? AND status IN ('draft','failed','pending')`,
       [req.params.id, req.workspace.id]
     );
-
-    // BullMQ's push() is async — await so we return a real job id, not a
-    // serialized Promise. (The in-process queue's push is sync; await is a
-    // no-op there.)
-    const jobId = await jobQueue.push('email.send', {
-      contactId: req.params.id,
-      toOverride: req.body.email_to || null,
-    }, { maxRetries: 3 });
+    if (!claimed || claimed.rowCount !== 1) {
+      return res.status(409).json({ error: `Contact cannot be sent from status '${contact.status}'` });
+    }
+    let jobId;
+    try {
+      jobId = await jobQueue.push('email.send', {
+        contactId: req.params.id,
+        toOverride: req.body.email_to || null,
+      }, { maxRetries: 3 });
+    } catch (e) {
+      await s.exec(`UPDATE contacts SET status='failed', send_error='Queue unavailable' WHERE id=? AND workspace_id=? AND status='pending'`, [req.params.id, req.workspace.id]).catch(() => {});
+      throw e;
+    }
 
     res.json({ success: true, queued: true, jobId, status: 'pending' });
   } catch (e) {
@@ -1690,15 +1705,25 @@ app.post(`${BASE_PATH}/api/contacts/:id/retry`, rbac.requirePermission('email.se
   try {
     const s = scoped(req.workspace.id);
     const contact = await s.queryOne(
-      'SELECT id FROM contacts WHERE id=? AND workspace_id=?',
+      'SELECT id, status FROM contacts WHERE id=? AND workspace_id=?',
       [req.params.id, req.workspace.id]
     );
     if (!contact) return res.status(404).json({ error: 'Contact not found' });
-    await s.exec(
-      `UPDATE contacts SET status='pending', send_error=NULL WHERE id=? AND workspace_id=?`,
+    const claimed = await s.exec(
+      `UPDATE contacts SET status='pending', send_error=NULL, last_send_attempt_at=CURRENT_TIMESTAMP
+       WHERE id=? AND workspace_id=? AND status IN ('failed','draft')`,
       [req.params.id, req.workspace.id]
     );
-    const jobId = await jobQueue.push('email.send', { contactId: req.params.id }, { maxRetries: 3 });
+    if (!claimed || claimed.rowCount !== 1) {
+      return res.status(409).json({ error: `Only a failed or draft contact can be retried (status '${contact.status}')` });
+    }
+    let jobId;
+    try {
+      jobId = await jobQueue.push('email.send', { contactId: req.params.id }, { maxRetries: 3 });
+    } catch (e) {
+      await s.exec(`UPDATE contacts SET status='failed', send_error='Queue unavailable' WHERE id=? AND workspace_id=? AND status='pending'`, [req.params.id, req.workspace.id]).catch(() => {});
+      throw e;
+    }
     res.json({ success: true, queued: true, jobId });
   } catch (e) {
     res.status(500).json({ error: safeError(e) });
@@ -1834,15 +1859,32 @@ app.post(`${BASE_PATH}/api/campaigns/:campaignId/contacts/batch-send`, rbac.requ
       });
     }
 
-    // Mark all eligible as pending in one statement.
-    const markPlaceholders = eligible.map(() => '?').join(',');
-    await s.exec(
-      `UPDATE contacts SET status='pending', send_error=NULL WHERE workspace_id = ? AND id IN (${markPlaceholders})`,
-      [req.workspace.id, ...eligible]
-    );
-
-    const jobId = await jobQueue.push('email.batch_send', { contactIds: eligible }, { maxRetries: 0 });
-    res.json({ success: true, queued: eligible.length, skipped, jobId, templateApplied: !!template_id });
+    // CAS each contact into pending and enqueue only the ones we claimed —
+    // eligibility read above is stale by now, and an unconditional flip
+    // could re-queue a contact already sending/sent (duplicate email).
+    const claimedIds = [];
+    for (const cid of eligible) {
+      const r = await s.exec(
+        `UPDATE contacts SET status='pending', send_error=NULL, last_send_attempt_at=CURRENT_TIMESTAMP
+         WHERE workspace_id = ? AND id = ? AND status NOT IN ('sent','delivered','opened','replied','sending','pending')`,
+        [req.workspace.id, cid]
+      );
+      if (r && r.rowCount === 1) claimedIds.push(cid);
+      else skipped.push({ id: cid, reason: 'state_changed' });
+    }
+    if (claimedIds.length === 0) {
+      return res.status(409).json({ error: 'No contacts could be queued (state changed)', skipped });
+    }
+    let jobId;
+    try {
+      jobId = await jobQueue.push('email.batch_send', { contactIds: claimedIds }, { maxRetries: 0 });
+    } catch (e) {
+      for (const cid of claimedIds) {
+        await s.exec(`UPDATE contacts SET status='failed', send_error='Queue unavailable' WHERE workspace_id=? AND id=? AND status='pending'`, [req.workspace.id, cid]).catch(() => {});
+      }
+      throw e;
+    }
+    res.json({ success: true, queued: claimedIds.length, skipped, jobId, templateApplied: !!template_id });
   } catch (e) {
     res.status(500).json({ error: safeError(e) });
   }
@@ -2325,10 +2367,25 @@ app.post(`${BASE_PATH}/api/campaigns/:campaignId/contacts/batch-generate`, rbac.
     const existingKolIds = existingResult.rows.map(r => r.kol_id);
     const newKols = approvedKols.filter(k => !existingKolIds.includes(k.id));
 
+    // Generate OUTSIDE any transaction: holding SQLite's single shared
+    // connection across sequential LLM calls poisoned every other write in
+    // the process (they joined the tx; a rollback undid unrelated work).
+    const capped = newKols.slice(0, 50);
+    const generated = [];
+    for (const kol of capped) {
+      const email = await generateOutreachEmail(kol, campaign, cooperation_type || 'affiliate', price_quote);
+      generated.push({ kol, email });
+    }
     const results = await transaction(async (tx) => {
       const txResults = [];
-      for (const kol of newKols) {
-        const email = await generateOutreachEmail(kol, campaign, cooperation_type || 'affiliate', price_quote);
+      for (const { kol, email } of generated) {
+        // Re-check inside the short insert transaction (dedupe read above
+        // is stale after minutes of LLM calls / a concurrent batch).
+        const dupe = await tx.queryOne(
+          'SELECT id FROM contacts WHERE campaign_id = ? AND workspace_id = ? AND kol_id = ?',
+          [req.params.campaignId, workspaceId, kol.id]
+        );
+        if (dupe) continue;
         const id = uuidv4();
         await tx.exec(
           'INSERT INTO contacts (id, workspace_id, kol_id, campaign_id, email_subject, email_body, cooperation_type, price_quote, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
@@ -2338,7 +2395,7 @@ app.post(`${BASE_PATH}/api/campaigns/:campaignId/contacts/batch-generate`, rbac.
       }
       return txResults;
     });
-    res.json({ generated: results.length, contacts: results });
+    res.json({ generated: results.length, contacts: results, skippedOverCap: Math.max(0, newKols.length - capped.length) });
   } catch (e) {
     res.status(500).json({ error: safeError(e) });
   }
@@ -2455,12 +2512,12 @@ app.get(`${BASE_PATH}/api/kol-database/api-status`, rbac.requirePermission('data
 });
 
 // YouTube API daily quota status
-app.get(`${BASE_PATH}/api/quota/youtube`, (req, res) => {
+app.get(`${BASE_PATH}/api/quota/youtube`, authMiddleware, requirePlatformAdmin, (req, res) => {
   res.json(youtubeQuota.status());
 });
 
 // Apify daily quota status (covers IG + TikTok actor calls)
-app.get(`${BASE_PATH}/api/quota/apify`, (req, res) => {
+app.get(`${BASE_PATH}/api/quota/apify`, authMiddleware, requirePlatformAdmin, (req, res) => {
   res.json(apifyQuota.status());
 });
 
@@ -2747,7 +2804,7 @@ app.get(`${BASE_PATH}/api/agents/runs`, rbac.requirePermission('data.read'), asy
     if (agent_id) { sql += ' AND agent_id = ?'; params.push(agent_id); }
     if (status) { sql += ' AND status = ?'; params.push(status); }
     sql += ' ORDER BY started_at DESC LIMIT ?';
-    params.push(Math.min(parseInt(limit) || 50, 200));
+    params.push(Math.max(1, Math.min(parseInt(limit) || 50, 200)));
     const result = await s.query(sql, params);
     res.json({ runs: result.rows || [] });
   } catch (e) {
@@ -2786,14 +2843,22 @@ app.post(`${BASE_PATH}/api/agents/:id/run`, rbac.requirePermission('agent.run'),
 
     // Persist the run row now so the client can look it up
     const estimate = agentRuntime.estimateCost(req.params.id, req.body) || {};
-    const { runId, stream } = agentRuntime.createRun(req.params.id, req.body, {
+    const wsId = req.workspace?.id || null;
+    // Insert the run row BEFORE starting the agent: a fast agent could
+    // complete before the old post-start insert landed, so its completion
+    // UPDATE hit 0 rows and the insert then stranded it as 'running'.
+    const runId = uuidv4();
+    await exec(
+      'INSERT INTO agent_runs (id, workspace_id, agent_id, user_id, input, status, cost_usd_cents) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      [runId, wsId, req.params.id, req.user?.id || null, JSON.stringify(req.body || {}), 'running', estimate.usdCents || 0]
+    );
+    const { stream } = agentRuntime.createRun(req.params.id, req.body, {
+      runId,
       workspaceId: req.workspace?.id,
       userId: req.user?.id,
       db: { query, queryOne, exec },
       uuidv4,
     });
-
-    const wsId = req.workspace?.id || null;
 
     // Attach listener FIRST (synchronously) before any awaits, so fast
     // synchronous agents don't emit started/progress/complete before we're
@@ -2829,14 +2894,6 @@ app.post(`${BASE_PATH}/api/agents/:id/run`, rbac.requirePermission('agent.run'),
       }
     });
 
-    // Persist the agent_runs row. This can happen asynchronously (we don't
-    // block the HTTP response on it), but we do block the response so the
-    // client gets a valid runId that will exist when they poll.
-    await exec(
-      'INSERT INTO agent_runs (id, workspace_id, agent_id, user_id, input, status, cost_usd_cents) VALUES (?, ?, ?, ?, ?, ?, ?)',
-      [runId, wsId, req.params.id, req.user?.id || null, JSON.stringify(req.body || {}), 'running', estimate.usdCents || 0]
-    );
-
     res.json({ runId, status: 'running', estimate });
   } catch (e) {
     res.status(500).json({ error: safeError(e) });
@@ -2853,7 +2910,7 @@ app.get(`${BASE_PATH}/api/agents/runs/:runId/stream`, async (req, res) => {
     // Authorize against the run's OWN workspace, never a caller-supplied one:
     // the user must be a member of the workspace the run belongs to. (The old
     // `workspace_id` query param check was skippable by omitting the param.)
-    const run = await queryOne('SELECT workspace_id, agent_id, status FROM agent_runs WHERE id = ?', [req.params.runId]);
+    const run = await queryOne('SELECT workspace_id, agent_id, status, output, error FROM agent_runs WHERE id = ?', [req.params.runId]);
     if (!run) return res.status(404).end();
     const membership = await findMembership(run.workspace_id, user.id);
     if (!membership) return res.status(404).end(); // 404, not 403 — don't leak run existence
@@ -2867,8 +2924,22 @@ app.get(`${BASE_PATH}/api/agents/runs/:runId/stream`, async (req, res) => {
     if (!stream) {
       // Run already finished — replay traces from DB
       const traces = await query('SELECT event_type, data, timestamp FROM agent_traces WHERE run_id = ? ORDER BY timestamp ASC', [req.params.runId]);
+      let sawTerminal = false;
       for (const t of traces.rows || []) {
-        res.write(`event: ${t.event_type}\ndata: ${JSON.stringify({ data: JSON.parse(t.data || '{}'), timestamp: t.timestamp })}\n\n`);
+        if (t.event_type === 'complete' || t.event_type === 'error') sawTerminal = true;
+        res.write(`event: ${t.event_type}\ndata: ${JSON.stringify({ type: t.event_type, data: JSON.parse(t.data || '{}'), timestamp: t.timestamp })}\n\n`);
+      }
+      // Trace persistence is async and can lose the terminal event; the run
+      // row is the source of truth — synthesize it so the client always
+      // learns the outcome instead of silently showing nothing.
+      if (!sawTerminal && run.status === 'complete') {
+        let output = null;
+        try { output = run.output ? JSON.parse(run.output) : null; } catch { }
+        res.write(`event: complete\ndata: ${JSON.stringify({ type: 'complete', data: { output } })}\n\n`);
+      } else if (!sawTerminal && run.status === 'error') {
+        res.write(`event: error\ndata: ${JSON.stringify({ type: 'error', data: { message: run.error || 'Run failed' } })}\n\n`);
+      } else if (!sawTerminal) {
+        res.write(`event: run_state\ndata: ${JSON.stringify({ type: 'run_state', data: { status: run.status, live: false } })}\n\n`);
       }
       res.write(`event: closed\ndata: {}\n\n`);
       return res.end();
@@ -2881,8 +2952,11 @@ app.get(`${BASE_PATH}/api/agents/runs/:runId/stream`, async (req, res) => {
       }
     };
     stream.on('event', listener);
+    const heartbeat = setInterval(() => { try { res.write(': heartbeat\n\n'); } catch { } }, 25000);
+    heartbeat.unref?.();
 
     req.on('close', () => {
+      clearInterval(heartbeat);
       stream.off('event', listener);
     });
   } catch (e) {
@@ -2904,7 +2978,7 @@ app.get(`${BASE_PATH}/api/content/pieces`, rbac.requirePermission('content.read'
     if (type) { sql += ' AND type = ?'; params.push(type); }
     if (status) { sql += ' AND status = ?'; params.push(status); }
     sql += ' ORDER BY created_at DESC LIMIT ?';
-    params.push(Math.min(parseInt(limit) || 50, 200));
+    params.push(Math.max(1, Math.min(parseInt(limit) || 50, 200)));
     const result = await s.query(sql, params);
     const pieces = (result.rows || []).map(p => ({
       ...p,
@@ -3268,7 +3342,7 @@ app.get(`${BASE_PATH}/api/scheduled-publishes`, rbac.requirePermission('content.
     const params = [req.workspace.id];
     if (status) { sql += ' AND status = ?'; params.push(status); }
     sql += ' ORDER BY scheduled_at DESC LIMIT ?';
-    params.push(Math.min(parseInt(limit) || 100, 500));
+    params.push(Math.max(1, Math.min(parseInt(limit) || 100, 500)));
     const result = await s.query(sql, params);
     const items = (result.rows || []).map(r => ({
       ...r,
@@ -3454,7 +3528,7 @@ app.get(`${BASE_PATH}/api/prompt-presets`, rbac.requirePermission('content.read'
     if (type) { sql += ' AND type = ?'; params.push(type); }
     if (agent_id) { sql += ' AND agent_id = ?'; params.push(agent_id); }
     sql += ' ORDER BY use_count DESC, created_at DESC LIMIT ?';
-    params.push(Math.min(parseInt(limit) || 100, 500));
+    params.push(Math.max(1, Math.min(parseInt(limit) || 100, 500)));
     const result = await s.query(sql, params);
     const presets = (result.rows || []).map(p => ({ ...p, tags: p.tags ? JSON.parse(p.tags) : [] }));
     res.json({ presets });
@@ -3527,7 +3601,7 @@ app.get(`${BASE_PATH}/api/brand-voices`, rbac.requirePermission('content.read'),
   try {
     const s = scoped(req.workspace.id);
     const result = await s.query(
-      'SELECT * FROM brand_voices WHERE workspace_id = ? ORDER BY is_default DESC, created_at DESC',
+      'SELECT id, workspace_id, name, description, tone_words, do_examples, dont_examples, style_guide, is_default, created_at FROM brand_voices WHERE workspace_id = ? ORDER BY is_default DESC, created_at DESC',
       [req.workspace.id]
     );
     const voices = (result.rows || []).map(v => ({
@@ -3544,8 +3618,11 @@ app.get(`${BASE_PATH}/api/brand-voices`, rbac.requirePermission('content.read'),
 
 app.post(`${BASE_PATH}/api/brand-voices`, rbac.requirePermission('content.create'), async (req, res) => {
   try {
-    const { name, description, tone_words, do_examples, dont_examples, style_guide, is_default } = req.body;
-    if (!name) return res.status(400).json({ error: 'name is required' });
+    const { name, description, tone_words, do_examples, dont_examples, style_guide, is_default } = req.body || {};
+    if (!name || typeof name !== 'string') return res.status(400).json({ error: 'name is required' });
+    for (const [field, value] of [['tone_words', tone_words], ['do_examples', do_examples], ['dont_examples', dont_examples]]) {
+      if (value !== undefined && !Array.isArray(value)) return res.status(400).json({ error: `${field} must be an array` });
+    }
     const id = uuidv4();
     const s = scoped(req.workspace.id);
     if (is_default) {
@@ -3809,17 +3886,21 @@ app.post(`${BASE_PATH}/api/ads/plan`, rbac.requirePermission('agent.run'), async
     if (!agent) return res.status(404).json({ error: 'Ads agent not registered' });
 
     const estimate = agentRuntime.estimateCost(AGENT_ID, req.body) || {};
-    const { runId, stream } = agentRuntime.createRun(AGENT_ID, req.body, {
+    // Row first, then start (see generic agent run) — the old order let a
+    // fast agent emit 'complete' before the listener below was attached,
+    // hanging the request until the 120s timeout.
+    const runId = uuidv4();
+    await exec(
+      'INSERT INTO agent_runs (id, workspace_id, agent_id, user_id, input, status, cost_usd_cents) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      [runId, req.workspace?.id || null, AGENT_ID, req.user?.id || null, JSON.stringify(req.body || {}), 'running', estimate.usdCents || 0]
+    );
+    const { stream } = agentRuntime.createRun(AGENT_ID, req.body, {
+      runId,
       workspaceId: req.workspace?.id,
       userId: req.user?.id,
       db: { query, queryOne, exec },
       uuidv4,
     });
-
-    await exec(
-      'INSERT INTO agent_runs (id, workspace_id, agent_id, user_id, input, status, cost_usd_cents) VALUES (?, ?, ?, ?, ?, ?, ?)',
-      [runId, req.workspace?.id || null, AGENT_ID, req.user?.id || null, JSON.stringify(req.body || {}), 'running', estimate.usdCents || 0]
-    );
 
     const result = await new Promise((resolve, reject) => {
       const timer = setTimeout(() => reject(Object.assign(new Error('Ads plan timed out'), { status: 504 })), TIMEOUT_MS);
@@ -3869,17 +3950,21 @@ app.post(`${BASE_PATH}/api/translate`, rbac.requirePermission('agent.run'), asyn
     if (!agent) return res.status(404).json({ error: 'Translate agent not registered' });
 
     const estimate = agentRuntime.estimateCost(AGENT_ID, req.body) || {};
-    const { runId, stream } = agentRuntime.createRun(AGENT_ID, req.body, {
+    // Row first, then start (see generic agent run) — the old order let a
+    // fast agent emit 'complete' before the listener below was attached,
+    // hanging the request until the 120s timeout.
+    const runId = uuidv4();
+    await exec(
+      'INSERT INTO agent_runs (id, workspace_id, agent_id, user_id, input, status, cost_usd_cents) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      [runId, req.workspace?.id || null, AGENT_ID, req.user?.id || null, JSON.stringify(req.body || {}), 'running', estimate.usdCents || 0]
+    );
+    const { stream } = agentRuntime.createRun(AGENT_ID, req.body, {
+      runId,
       workspaceId: req.workspace?.id,
       userId: req.user?.id,
       db: { query, queryOne, exec },
       uuidv4,
     });
-
-    await exec(
-      'INSERT INTO agent_runs (id, workspace_id, agent_id, user_id, input, status, cost_usd_cents) VALUES (?, ?, ?, ?, ?, ?, ?)',
-      [runId, req.workspace?.id || null, AGENT_ID, req.user?.id || null, JSON.stringify(req.body || {}), 'running', estimate.usdCents || 0]
-    );
 
     const result = await new Promise((resolve, reject) => {
       const timer = setTimeout(() => reject(Object.assign(new Error('Translate timed out'), { status: 504 })), TIMEOUT_MS);
@@ -3925,8 +4010,8 @@ app.post(`${BASE_PATH}/api/translate`, rbac.requirePermission('agent.run'), asyn
 // EventSource (and for scripted callers that want the plan in one response).
 app.post(`${BASE_PATH}/api/conductor/plan/start`, rbac.requirePermission('agent.run'), async (req, res) => {
   try {
-    const { goal } = req.body;
-    if (!goal) return res.status(400).json({ error: 'goal is required' });
+    const { goal } = req.body || {};
+    if (!goal || typeof goal !== 'string' || goal.trim().length > 2000) return res.status(400).json({ error: 'goal is required (text, max 2000 chars)' });
     if (!llm.isConfigured()) return res.status(400).json({ error: llm.SETUP_MESSAGE, code: 'LLM_NOT_CONFIGURED' });
 
     const planId = uuidv4();
@@ -3979,8 +4064,8 @@ app.post(`${BASE_PATH}/api/conductor/plan/start`, rbac.requirePermission('agent.
 // Conductor — build a plan from a goal
 app.post(`${BASE_PATH}/api/conductor/plan`, rbac.requirePermission('agent.run'), async (req, res) => {
   try {
-    const { goal } = req.body;
-    if (!goal) return res.status(400).json({ error: 'goal is required' });
+    const { goal } = req.body || {};
+    if (!goal || typeof goal !== 'string' || goal.trim().length > 2000) return res.status(400).json({ error: 'goal is required (text, max 2000 chars)' });
     if (!llm.isConfigured()) return res.status(400).json({ error: llm.SETUP_MESSAGE, code: 'LLM_NOT_CONFIGURED' });
 
     const { plan, cost } = await conductor.buildPlan({
@@ -4070,11 +4155,24 @@ app.post(`${BASE_PATH}/api/conductor/plans/:id/run`, rbac.requirePermission('age
     if (!Array.isArray(planObj.steps) || planObj.steps.length === 0) {
       return res.status(400).json({ error: 'Plan has no steps' });
     }
-
-    await s.exec(
-      "UPDATE conductor_plans SET status='running', approved_at=CURRENT_TIMESTAMP WHERE id=? AND workspace_id=?",
-      [req.params.id, req.workspace.id]
+    // Validate the (LLM-authored) plan server-side before spending anything.
+    if (planObj.steps.length > 25) return res.status(400).json({ error: 'Plan has too many steps (max 25)' });
+    const stepIds = planObj.steps.map(st => st.id);
+    if (new Set(stepIds).size !== stepIds.length) return res.status(400).json({ error: 'Plan has duplicate step ids' });
+    // Resume path: gated steps paused the plan; a second explicit approval
+    // (approve_gated) is required before they execute.
+    const approveGated = req.body?.approve_gated === true;
+    const fromStatus = plan.status === 'awaiting_step_approval' ? 'awaiting_step_approval' : 'pending_approval';
+    if (fromStatus === 'awaiting_step_approval' && !approveGated) {
+      return res.status(409).json({ error: 'Plan is paused at a human-approval gate; resend with approve_gated:true to execute gated steps' });
+    }
+    const claimed = await s.exec(
+      "UPDATE conductor_plans SET status='running', approved_at=CURRENT_TIMESTAMP WHERE id=? AND workspace_id=? AND status=?",
+      [req.params.id, req.workspace.id, fromStatus]
     );
+    if (!claimed || claimed.rowCount !== 1) {
+      return res.status(409).json({ error: `Plan cannot be run from status '${plan.status}'` });
+    }
 
     // Open the SSE channel before responding, so a client that connects the
     // moment this POST resolves finds a live stream (roadmap B3). Clients
@@ -4098,9 +4196,25 @@ app.post(`${BASE_PATH}/api/conductor/plans/:id/run`, rbac.requirePermission('age
       const stepResults = [];
       const done = new Set();
       const errored = new Set();
+      const awaiting = new Set();
       const resultById = {};
+      // On resume, keep already-completed steps; gated/dependent steps rerun.
+      if (fromStatus === 'awaiting_step_approval' && Array.isArray(planObj.stepResults)) {
+        for (const r of planObj.stepResults) {
+          if (r.status === 'complete') { done.add(r.id); stepResults.push(r); resultById[r.id] = r; }
+        }
+      }
+      const isGated = (step) => step.humanApproval === true
+        || (step.agent === 'publisher' && step.input?.mode === 'direct');
 
       const runStep = async (step) => {
+        if (isGated(step) && !approveGated) {
+          const r = { id: step.id, agent: step.agent, status: 'awaiting_approval', stage: step.stage };
+          conductorStream.emitPlanEvent(planId, 'step_awaiting_approval', {
+            stepId: step.id, agent: step.agent, stage: step.stage || null,
+          });
+          resultById[step.id] = r; return r;
+        }
         const agent = agentRuntime.getAgent(step.agent);
         if (!agent) {
           const r = { id: step.id, agent: step.agent, status: 'skipped', error: 'Agent not found', stage: step.stage };
@@ -4109,7 +4223,13 @@ app.post(`${BASE_PATH}/api/conductor/plans/:id/run`, rbac.requirePermission('age
           });
           resultById[step.id] = r; return r;
         }
-        const { runId, stream } = agentRuntime.createRun(step.agent, step.input, {
+        const runId = uuidv4();
+        await exec(
+          'INSERT INTO agent_runs (id, workspace_id, agent_id, user_id, input, status) VALUES (?, ?, ?, ?, ?, ?)',
+          [runId, req.workspace.id, step.agent, req.user.id, JSON.stringify(step.input || {}), 'running']
+        );
+        const { stream } = agentRuntime.createRun(step.agent, step.input, {
+          runId,
           workspaceId: req.workspace.id,
           userId: req.user.id,
           db: { query, queryOne, exec },
@@ -4156,10 +4276,6 @@ app.post(`${BASE_PATH}/api/conductor/plans/:id/run`, rbac.requirePermission('age
               resolve(r);
             }
           });
-          exec(
-            'INSERT INTO agent_runs (id, workspace_id, agent_id, user_id, input, status) VALUES (?, ?, ?, ?, ?, ?)',
-            [runId, req.workspace.id, step.agent, req.user.id, JSON.stringify(step.input || {}), 'running']
-          ).catch(() => { });
         });
       };
 
@@ -4170,10 +4286,10 @@ app.post(`${BASE_PATH}/api/conductor/plans/:id/run`, rbac.requirePermission('age
           planId, totalSteps: steps.length,
           steps: steps.map(s => ({ stepId: s.id, agent: s.agent, stage: s.stage || null })),
         });
-        while (done.size + errored.size < steps.length && guard++ < 50) {
+        while (done.size + errored.size + awaiting.size < steps.length && guard++ < 50) {
           // Find ready steps: all deps done + not errored upstream.
           const ready = steps.filter(s => {
-            if (done.has(s.id) || errored.has(s.id)) return false;
+            if (done.has(s.id) || errored.has(s.id) || awaiting.has(s.id)) return false;
             const deps = Array.isArray(s.dependsOn) ? s.dependsOn : [];
             if (deps.some(d => errored.has(d))) {
               errored.add(s.id);
@@ -4186,9 +4302,10 @@ app.post(`${BASE_PATH}/api/conductor/plans/:id/run`, rbac.requirePermission('age
             return deps.every(d => done.has(d));
           });
           if (ready.length === 0) {
+            if (awaiting.size > 0) break; // paused at a gate; dependents wait for resume
             // Unresolvable deps — mark remaining as skipped and bail.
             for (const s of steps) {
-              if (!done.has(s.id) && !errored.has(s.id)) {
+              if (!done.has(s.id) && !errored.has(s.id) && !awaiting.has(s.id)) {
                 stepResults.push({ id: s.id, agent: s.agent, status: 'skipped', error: 'unreachable', stage: s.stage });
                 conductorStream.emitPlanEvent(planId, 'step_skipped', {
                   stepId: s.id, agent: s.agent, stage: s.stage || null, reason: 'unreachable',
@@ -4204,24 +4321,29 @@ app.post(`${BASE_PATH}/api/conductor/plans/:id/run`, rbac.requirePermission('age
             wave, stepIds: ready.map(s => s.id), agents: ready.map(s => s.agent),
           });
           const waveResults = await Promise.all(ready.map(runStep));
+          await exec('UPDATE conductor_plans SET plan=? WHERE id=?',
+            [JSON.stringify({ ...planObj, stepResults: [...stepResults, ...waveResults] }), planId]).catch(() => {});
           for (const r of waveResults) {
             stepResults.push(r);
-            if (r.status === 'error') errored.add(r.id);
-            else done.add(r.id);
+            if (r.status === 'awaiting_approval') awaiting.add(r.id);
+            else if (r.status === 'complete') done.add(r.id);
+            else errored.add(r.id); // error AND skipped: dependents must not run
           }
         }
 
-        const allOk = stepResults.every(r => r.status === 'complete');
+        const paused = awaiting.size > 0;
+        const allOk = !paused && stepResults.every(r => r.status === 'complete');
+        const finalStatus = paused ? 'awaiting_step_approval' : (allOk ? 'complete' : 'error');
         // Persist final plan state with step results
         const updatedPlan = { ...planObj, stepResults };
         await exec(
           `UPDATE conductor_plans SET status=?, plan=?, completed_at=CURRENT_TIMESTAMP WHERE id=?`,
-          [allOk ? 'complete' : 'error', JSON.stringify(updatedPlan), planId]
+          [finalStatus, JSON.stringify(updatedPlan), planId]
         );
         // DB first, then the terminal event: a client that reconnects right
         // after plan_complete replays the same state it just watched.
         conductorStream.emitPlanEvent(planId, 'plan_complete', {
-          status: allOk ? 'complete' : 'error',
+          status: finalStatus,
           completed: stepResults.filter(r => r.status === 'complete').length,
           failed: stepResults.filter(r => r.status === 'error').length,
           skipped: stepResults.filter(r => r.status === 'skipped').length,
@@ -4249,7 +4371,7 @@ app.post(`${BASE_PATH}/api/conductor/plans/:id/run`, rbac.requirePermission('age
 // Job queue stats. getStats() is async in BullMQ mode (Redis roundtrip) and
 // sync for the in-process queue — awaiting handles both; the BullMQ stats are
 // normalized to the in-process shape (see bullmq-queue.js getStats).
-app.get(`${BASE_PATH}/api/queue/stats`, async (req, res) => {
+app.get(`${BASE_PATH}/api/queue/stats`, authMiddleware, requirePlatformAdmin, async (req, res) => {
   try {
     res.json(await jobQueue.getStats());
   } catch (e) {
@@ -4258,7 +4380,7 @@ app.get(`${BASE_PATH}/api/queue/stats`, async (req, res) => {
 });
 
 // Cache stats
-app.get(`${BASE_PATH}/api/cache/stats`, (req, res) => {
+app.get(`${BASE_PATH}/api/cache/stats`, authMiddleware, requirePlatformAdmin, (req, res) => {
   res.json(defaultCache.getStats());
 });
 
@@ -5732,10 +5854,14 @@ app.post(`${BASE_PATH}/api/pipeline/jobs/:id/edit`, rbac.requirePermission('cont
     const { email_subject, email_body, email_to } = req.body;
     const s = scoped(req.workspace.id);
     const result = await s.exec(
-      "UPDATE pipeline_jobs SET email_subject=?, email_body=?, email_to=?, updated_at=CURRENT_TIMESTAMP WHERE id=? AND workspace_id=?",
+      "UPDATE pipeline_jobs SET email_subject=?, email_body=?, email_to=?, updated_at=CURRENT_TIMESTAMP WHERE id=? AND workspace_id=? AND stage='review'",
       [email_subject, email_body, email_to || null, req.params.id, req.workspace.id]
     );
-    if (result.rowCount === 0) return res.status(404).json({ error: 'Job not found' });
+    if (result.rowCount === 0) {
+      const exists = await s.queryOne('SELECT stage FROM pipeline_jobs WHERE id=? AND workspace_id=?', [req.params.id, req.workspace.id]);
+      if (!exists) return res.status(404).json({ error: 'Job not found' });
+      return res.status(409).json({ error: `Email can only be edited in review stage (now '${exists.stage}')` });
+    }
 
     // Also update the contact record (same workspace)
     const job = await s.queryOne(
@@ -5744,7 +5870,7 @@ app.post(`${BASE_PATH}/api/pipeline/jobs/:id/edit`, rbac.requirePermission('cont
     );
     if (job?.contact_id) {
       await s.exec(
-        "UPDATE contacts SET email_subject=?, email_body=? WHERE id=? AND workspace_id=?",
+        "UPDATE contacts SET email_subject=?, email_body=? WHERE id=? AND workspace_id=? AND status IN ('draft','failed')",
         [email_subject, email_body, job.contact_id, req.workspace.id]
       );
     }
@@ -5784,21 +5910,34 @@ app.post(`${BASE_PATH}/api/pipeline/jobs/:id/approve`, rbac.requirePermission('e
 
     // Mark pipeline + contact as pending; enqueue the send. Worker handles
     // the actual Resend call, status updates, and email_replies insert.
-    await s.exec(
-      "UPDATE pipeline_jobs SET email_approved=1, email_to=?, stage='send', updated_at=CURRENT_TIMESTAMP WHERE id=? AND workspace_id=?",
+    const claimedJob = await s.exec(
+      "UPDATE pipeline_jobs SET email_approved=1, email_to=?, stage='send', updated_at=CURRENT_TIMESTAMP WHERE id=? AND workspace_id=? AND stage='review'",
       [emailTo, job.id, req.workspace.id]
     );
+    if (!claimedJob || claimedJob.rowCount !== 1) {
+      return res.status(409).json({ error: 'Job was already approved or changed state' });
+    }
     // Recipient lives on pipeline_jobs.email_to (updated above) and is passed
     // to the worker via toOverride — contacts has no email column of its own.
-    await s.exec(
-      "UPDATE contacts SET status='pending', send_error=NULL, email_subject=?, email_body=? WHERE id=? AND workspace_id=?",
+    const claimedContact = await s.exec(
+      "UPDATE contacts SET status='pending', send_error=NULL, last_send_attempt_at=CURRENT_TIMESTAMP, email_subject=?, email_body=? WHERE id=? AND workspace_id=? AND status IN ('draft','failed')",
       [job.email_subject, job.email_body, job.contact_id, req.workspace.id]
     );
-
-    const jobId = await jobQueue.push('email.send', {
-      contactId: job.contact_id,
-      toOverride: emailTo,
-    }, { maxRetries: 3 });
+    if (!claimedContact || claimedContact.rowCount !== 1) {
+      await s.exec("UPDATE pipeline_jobs SET stage='review', email_approved=0, updated_at=CURRENT_TIMESTAMP WHERE id=? AND workspace_id=? AND stage='send'", [job.id, req.workspace.id]).catch(() => {});
+      return res.status(409).json({ error: 'Contact is already sending or sent' });
+    }
+    let jobId;
+    try {
+      jobId = await jobQueue.push('email.send', {
+        contactId: job.contact_id,
+        toOverride: emailTo,
+      }, { maxRetries: 3 });
+    } catch (e) {
+      await s.exec("UPDATE contacts SET status='failed', send_error='Queue unavailable' WHERE id=? AND workspace_id=? AND status='pending'", [job.contact_id, req.workspace.id]).catch(() => {});
+      await s.exec("UPDATE pipeline_jobs SET stage='review', email_approved=0, updated_at=CURRENT_TIMESTAMP WHERE id=? AND workspace_id=? AND stage='send'", [job.id, req.workspace.id]).catch(() => {});
+      throw e;
+    }
 
     res.json({ success: true, queued: true, jobQueueId: jobId, contactId: job.contact_id, pipelineJobId: job.id });
   } catch (e) {
@@ -5815,6 +5954,7 @@ app.post(`${BASE_PATH}/api/pipeline/jobs/:id/reject`, rbac.requirePermission('co
       [req.params.id, req.workspace.id]
     );
     if (!job) return res.status(404).json({ error: 'Job not found' });
+    if (job.stage !== 'review') return res.status(409).json({ error: `Only a review-stage email can be regenerated (now '${job.stage}')` });
 
     // Regenerate email
     const scrapeData = job.scrape_result ? JSON.parse(job.scrape_result) : {};
@@ -6833,6 +6973,7 @@ async function initializeDefaultData() {
         query, queryOne, exec, uuidv4, publishOauth, agentRuntime,
       });
       apifyWatchdog.start({ exec, query });
+      require('./reaper').start({ exec });
       inboxSync.start({ exec, query, queryOne, uuidv4 });
       // Register all v2 agents with the runtime
       const registered = agentsV2.registerAll();

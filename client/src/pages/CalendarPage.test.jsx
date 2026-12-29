@@ -5,6 +5,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { I18nProvider } from '../i18n';
 import CalendarPage from './CalendarPage';
+import { ToastProvider } from '../components/Toast';
 
 beforeEach(() => {
   global.fetch = vi.fn(() => Promise.resolve({
@@ -20,7 +21,7 @@ beforeEach(() => {
 describe('CalendarPage', () => {
   it('renders events as buttons and opens an accessible detail dialog', async () => {
     const user = userEvent.setup();
-    render(<I18nProvider><CalendarPage /></I18nProvider>);
+    render(<I18nProvider><ToastProvider><CalendarPage /></ToastProvider></I18nProvider>);
     const evt = await screen.findByRole('button', { name: /Hello/ });
     await user.click(evt);
     const dlg = await screen.findByRole('dialog');
@@ -29,8 +30,8 @@ describe('CalendarPage', () => {
   });
 
   it('shows an ErrorCard with retry when the fetch fails', async () => {
-    global.fetch = vi.fn(() => Promise.resolve({ ok: false, status: 500 }));
-    render(<I18nProvider><CalendarPage /></I18nProvider>);
+    global.fetch = vi.fn(() => Promise.resolve({ ok: false, status: 500, json: async () => ({ error: 'HTTP 500' }) }));
+    render(<I18nProvider><ToastProvider><CalendarPage /></ToastProvider></I18nProvider>);
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toMatch(/500/);
   });

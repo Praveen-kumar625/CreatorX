@@ -1,4 +1,5 @@
 /* Author: Praveen Kumar Jayswal */
+import { API_BASE } from '../api/client';
 import React, { useEffect, useState } from 'react';
 import { useAuth } from '../AuthContext';
 import { useI18n } from '../i18n';
@@ -38,7 +39,7 @@ export default function AcceptInvitePage() {
       return;
     }
     setToken(tok);
-    fetch(`/api/invitations/${encodeURIComponent(tok)}`)
+    fetch(`${API_BASE}/invitations/${encodeURIComponent(tok)}`)
       .then(r => r.json().then(body => ({ ok: r.ok, status: r.status, body })))
       .then(({ ok, status, body }) => {
         if (!ok) {
@@ -60,7 +61,7 @@ export default function AcceptInvitePage() {
     if (form.password.length < 8) { setSubmitError(t('auth.password_too_short')); return; }
     setSubmitting(true);
     try {
-      const res = await fetch(`/api/invitations/${encodeURIComponent(token)}/accept`, {
+      const res = await fetch(`${API_BASE}/invitations/${encodeURIComponent(token)}/accept`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name: form.name.trim(), password: form.password }),

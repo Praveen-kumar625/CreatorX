@@ -1,4 +1,5 @@
 /* Author: Praveen Kumar Jayswal */
+import { API_BASE } from '../api/client';
 import React from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -50,7 +51,7 @@ export default function LandingPage() {
         </span>
         <nav className="landing-nav-links" aria-label="CreatorX">
           <a className="landing-nav-link" href="https://github.com/Praveen-kumar625/CreatorX" target="_blank" rel="noopener noreferrer">{t('landing.github')}</a>
-          <a className="landing-nav-link" href="/api/docs" target="_blank" rel="noopener noreferrer">{t('landing.api_docs')}</a>
+          <a className="landing-nav-link" href={`${API_BASE}/docs`} target="_blank" rel="noopener noreferrer">{t('landing.api_docs')}</a>
           <Link to="/login" className="btn btn-secondary btn-sm">{t('auth.sign_in')}</Link>
           {setupRequired
             ? <Link to="/login" className="btn btn-primary btn-sm">Create admin account</Link>
@@ -122,7 +123,7 @@ export default function LandingPage() {
       <footer className="landing-footer">
         <div className="landing-footer-links">
           <a href="https://github.com/Praveen-kumar625/CreatorX" target="_blank" rel="noopener noreferrer">{t('landing.github')}</a>
-          <a href="/api/docs" target="_blank" rel="noopener noreferrer">{t('landing.api_docs')}</a>
+          <a href={`${API_BASE}/docs`} target="_blank" rel="noopener noreferrer">{t('landing.api_docs')}</a>
           <a href="mailto:contact@CreatorXes.com">{t('landing.contact')}</a>
         </div>
         <AuthorCredit variant="footer" label="Designed & built by" />

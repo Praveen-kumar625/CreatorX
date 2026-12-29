@@ -22,7 +22,13 @@ export function csrfHeaders(method = 'GET') {
 const BYOK_PATH = /^\/(llm|agents|conductor|translate|ads|content|discovery|pipeline)\b/;
 
 async function request(path, options = {}) {
-  const headers = { 'Content-Type': 'application/json', ...csrfHeaders(options.method || 'GET'), ...(BYOK_PATH.test(path) ? byokHeaders() : {}) };
+  const { timeoutMs, signal: callerSignal, headers: callerHeaders, body, ai, ...fetchOptions } = options;
+  const headers = {
+    'Content-Type': 'application/json',
+    ...csrfHeaders(options.method || 'GET'),
+    ...(BYOK_PATH.test(path) || options.ai ? byokHeaders() : {}),
+    ...(callerHeaders || {}),
+  };
 
   // Propagate current workspace context to the backend.
   // WorkspaceContext sets window.__CreatorX_workspace_id.
@@ -31,27 +37,39 @@ async function request(path, options = {}) {
   }
 
   // Hard timeout so a cold/sleeping server can never leave the app on a
-  // permanent loading screen (auth/me gates the first render).
+  // permanent loading screen (auth/me gates the first render). Caller
+  // cancellation and the timeout both abort the same fetch.
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), options.timeoutMs || 120000);
+  let timedOut = false;
+  const timer = setTimeout(() => { timedOut = true; controller.abort(); }, timeoutMs || 120000);
+  const onCallerAbort = () => controller.abort();
+  if (callerSignal) {
+    if (callerSignal.aborted) controller.abort();
+    else callerSignal.addEventListener('abort', onCallerAbort, { once: true });
+  }
   let res;
   try {
     res = await fetch(`${BASE}${path}`, {
       credentials: 'same-origin',
+      ...fetchOptions,
       headers,
-      ...options,
-      signal: options.signal || controller.signal,
-      body: options.body ? JSON.stringify(options.body) : undefined,
+      signal: controller.signal,
+      body: body ? JSON.stringify(body) : undefined,
     });
   } catch (e) {
     if (e?.name === 'AbortError') {
-      const err = new Error('Server is taking too long to respond. Please retry in a moment.');
+      if (callerSignal?.aborted && !timedOut) throw e;
+      const err = new Error('Server is taking too long to respond. It may be waking up — please retry in a moment.');
       err.code = 'TIMEOUT';
       throw err;
     }
-    throw e;
+    // Raw browser text ("Failed to fetch") tells the user nothing.
+    const err = new Error('Could not reach the server. It may be waking up — please retry in a moment.');
+    err.code = 'NETWORK';
+    throw err;
   } finally {
     clearTimeout(timer);
+    callerSignal?.removeEventListener?.('abort', onCallerAbort);
   }
 
   if (res.status === 401) {
@@ -84,7 +102,8 @@ async function request(path, options = {}) {
     err.code = payload.code || null;
     throw err;
   }
-  return res.json();
+  if (res.status === 204) return {};
+  return res.json().catch(() => ({}));
 }
 
 // Translate a thrown error into the right toast. Callers pass their toast + t
@@ -174,7 +193,7 @@ export const api = {
     return request(`/campaigns/${campaignId}/kols${q ? '?' + q : ''}`);
   },
   addKol: (campaignId, data) => request(`/campaigns/${campaignId}/kols`, { method: 'POST', body: data }),
-  collectKols: (campaignId) => request(`/campaigns/${campaignId}/kols/collect`, { method: 'POST' }),
+  collectKols: (campaignId) => request(`/campaigns/${campaignId}/kols/collect`, { method: 'POST', ai: true }),
   updateKol: (id, data) => request(`/kols/${id}`, { method: 'PATCH', body: data }),
   batchUpdateKols: (ids, status) => request('/kols/batch', { method: 'PATCH', body: { ids, status } }),
   unblockKolEmail: (id) => request(`/kols/${id}/unblock-email`, { method: 'POST' }),
@@ -189,7 +208,7 @@ export const api = {
   recordReply: (id, reply_content) => request(`/contacts/${id}/reply`, { method: 'POST', body: { reply_content } }),
   getContactThread: (id) => request(`/contacts/${id}/thread`),
   updateWorkflow: (id, data) => request(`/contacts/${id}/workflow`, { method: 'PATCH', body: data }),
-  batchGenerateEmails: (campaignId, data) => request(`/campaigns/${campaignId}/contacts/batch-generate`, { method: 'POST', body: data }),
+  batchGenerateEmails: (campaignId, data) => request(`/campaigns/${campaignId}/contacts/batch-generate`, { method: 'POST', body: data, ai: true }),
 
   // Data
   getContentData: () => request('/data/content'),
@@ -331,7 +350,7 @@ export const api = {
   conductorPlanStart: (goal, opts = {}) => request('/conductor/plan/start', { method: 'POST', body: { goal }, ...opts }),
   listConductorPlans: () => request('/conductor/plans'),
   getConductorPlan: (id) => request(`/conductor/plans/${id}`),
-  conductorRun: (planId) => request(`/conductor/plans/${planId}/run`, { method: 'POST' }),
+  conductorRun: (planId, body = {}) => request(`/conductor/plans/${planId}/run`, { method: 'POST', body }),
   // SSE stream of a plan's build + execution progress. The server resolves the
   // workspace from the plan row, so no workspace param is sent (or trusted).
   streamConductorPlan: (planId) => new EventSource(`${BASE}/conductor/plans/${encodeURIComponent(planId)}/stream`),

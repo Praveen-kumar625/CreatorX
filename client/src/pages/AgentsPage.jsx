@@ -95,6 +95,13 @@ export default function AgentsPage() {
         if (srcRef.current === src) srcRef.current = null;
         loadAll();
       });
+      // Transport drop: stop EventSource reconnecting forever and
+      // refresh run history from the database instead.
+      src.onerror = () => {
+        src.close();
+        if (srcRef.current === src) srcRef.current = null;
+        loadAll();
+      };
 
       function onEvt(e) {
         try {

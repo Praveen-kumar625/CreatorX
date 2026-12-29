@@ -33,7 +33,7 @@ export default function UsersPage() {
       setMyPerms(permRes);
       setRoles(rolesRes.roles || []);
       if (permRes.permissions?.includes('user.manage')) {
-        const u = await api.listUsers().catch(() => []);
+        const u = await api.listUsers();
         setUsers(u);
       }
     } catch (e) {
@@ -66,7 +66,7 @@ export default function UsersPage() {
     if (!name) return;
     const tempPw = await promptDialog(t('users.invite_pw_prompt'), {
       title: t('users.invite_title'),
-      placeholder: t('users.invite_pw_placeholder'),
+      placeholder: t('users.invite_pw_placeholder'), inputType: 'password',
     });
     if (!tempPw) return;
     try {

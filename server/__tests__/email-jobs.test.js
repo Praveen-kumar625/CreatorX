@@ -175,7 +175,7 @@ test('email.sync_status: clears stuck-pending rows', async () => {
   assert.equal(r.cleared, 2);
   // Sweep covers both never-picked-up ('pending') and crashed-mid-send
   // ('sending') rows.
-  assert.ok(execCalls.some(c => /status = 'failed'/.test(c.sql) && /status IN \('pending', 'sending'\)/.test(c.sql)));
+  assert.ok(execCalls.some(c => /status = 'failed'/.test(c.sql) && /status = 'pending'/.test(c.sql) && /status = 'sending'/.test(c.sql)));
 });
 
 // ---- Atomic claim / idempotency ------------------------------------------

@@ -172,7 +172,7 @@ flowchart LR
 
 ## § 07 — Open your own copy
 
-**You will need:** Node.js 20 (the Docker image's version) and npm. Nothing
+**You will need:** Node.js 22 (the Docker image's version) and npm. Nothing
 else is compulsory — every integration is optional and says so when absent.
 
 ```bash

@@ -89,7 +89,7 @@ export default function ContactThreadDrawer({ contact, campaignId, onClose, onCh
         setBody(r.body || '');
       } else {
         const tpl = (templates.custom || []).find(tp => tp.id === selectedTemplate);
-        if (!tpl) return;
+        if (!tpl) { toast.error('Template not found'); return; }
         // If this template has variants, let the server pick one and record
         // attribution so we can read A/B stats later. Otherwise just render.
         if (tpl.variant_count && tpl.variant_count > 0) {
@@ -109,7 +109,7 @@ export default function ContactThreadDrawer({ contact, campaignId, onClose, onCh
         }
       }
     } catch (e) { toast.error(e.message); }
-    setRendering(false);
+    finally { setRendering(false); }
   }
 
   async function handleSaveDraft() {
