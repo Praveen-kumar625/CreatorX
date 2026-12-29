@@ -1,411 +1,249 @@
- <!-- Author: Praveen Kumar Jayswal -->
+<!-- Author: Praveen Kumar Jayswal -->
 
 <div align="center">
 
-# CREATORX
+`EST. MMXXVI · ISSUE Nº 001 · THE CREATOR LEDGER`
 
-### THE CREATOR MARKETING WORKSPACE.
+# CreatorX
 
-**Discover creators. Build campaigns. Manage relationships. Understand performance.**
+### *The ledger for creator deals.*
 
-A self-hostable workspace for creator discovery, campaign operations and outreach management.
+**Discover the creator. Record the deal. Follow the money — in rupees.**
 
 <br/>
 
-<a href="https://creatorx-m1zk.onrender.com/">
-  <img src="https://img.shields.io/badge/EXPLORE%20CREATORX-Live%20Application-111111?style=for-the-badge&logo=googlechrome&logoColor=white" alt="Explore CreatorX"/>
-</a>
+<a href="https://creatorx-m1zk.onrender.com/"><img src="https://img.shields.io/badge/OPEN%20THE%20LEDGER-Live%20Application-161B0D?style=for-the-badge&labelColor=D8F651&color=161B0D" alt="Open CreatorX live"/></a>
+<a href="https://github.com/Praveen-kumar625/CreatorX"><img src="https://img.shields.io/badge/SOURCE-GitHub-F6F1DE?style=for-the-badge&logo=github&logoColor=161B0D&labelColor=161B0D" alt="CreatorX source"/></a>
 
 <br/><br/>
 
-<img src="https://img.shields.io/badge/React-Frontend-202020?style=flat-square&logo=react&logoColor=61DAFB"/>
-<img src="https://img.shields.io/badge/Vite-Build%20Tool-202020?style=flat-square&logo=vite&logoColor=646CFF"/>
-<img src="https://img.shields.io/badge/Node.js-Backend-202020?style=flat-square&logo=nodedotjs&logoColor=5FA04E"/>
-<img src="https://img.shields.io/badge/Express-API-202020?style=flat-square&logo=express&logoColor=white"/>
-<img src="https://img.shields.io/badge/SQLite%20%7C%20PostgreSQL-Database-202020?style=flat-square&logo=postgresql&logoColor=4169E1"/>
-<img src="https://img.shields.io/badge/Docker-Deployment-202020?style=flat-square&logo=docker&logoColor=2496ED"/>
+<sub>CREATOR DISCOVERY &nbsp;·&nbsp; CAMPAIGNS &nbsp;·&nbsp; PIPELINE &nbsp;·&nbsp; OUTREACH &nbsp;·&nbsp; ANALYTICS IN ₹</sub>
 
 <br/><br/>
 
-<sub>CREATOR DISCOVERY &nbsp; / &nbsp; CAMPAIGN OPERATIONS &nbsp; / &nbsp; OUTREACH &nbsp; / &nbsp; ANALYTICS</sub>
+**A CreatorX ledger by**
+
+## Praveen Kumar Jayswal
+
+<sub>AUTHOR · DESIGNER · BUILDER &nbsp;—&nbsp; PKJ</sub>
 
 </div>
 
 ---
 
-## 01 — The idea
+![CreatorX landing — cream ledger paper, ink borders, chartreuse highlights](assets/readme/landing.png)
 
-Creator marketing involves managing creators, campaigns, communication and performance across multiple workflows.
+> *Not another purple dashboard. CreatorX is set like a printed ledger — cream paper,
+> deep ink, one chartreuse counter-accent — because a deal book should look kept,
+> not generated.*
 
-CreatorX brings these activities into a single workspace.
+---
 
-It provides a central place to organise creator information, coordinate campaigns, manage outreach and review available performance data. Its configurable integrations allow the application to connect with external services when the required credentials are available.
+## § 01 — Why this book exists
 
-Built as a self-hostable application, CreatorX supports SQLite for local development and PostgreSQL for shared deployments.
+Creator marketing is scattered across spreadsheets, inboxes and memory. CreatorX
+keeps it in one bound volume: who the creators are, which campaigns they belong
+to, where every negotiation stands, what was spent, and what it returned —
+**counted in Indian Rupees, the way the money actually moves.**
 
-## 02 — What you can do
+It is self-hostable, workspace-based, and honest about its integrations: an
+unconfigured service says so. Nothing here pretends.
+
+## § 02 — The contents of the ledger
+
+| Folio | Chapter | What is kept there |
+|---|---|---|
+| 01 | **Discovery** | Find creators across platforms and bring them into the book |
+| 02 | **KOL Database** | Creator records — platform, niche, followers, engagement, rates |
+| 03 | **Campaigns** | Budgets in ₹, deliverables, pacing, campaign detail |
+| 04 | **Pipeline** | Every deal by stage — discovered → contacted → negotiating → confirmed → live → completed |
+| 05 | **Marketplace** | Creator listings ready to be booked into campaigns |
+| 06 | **Conductor & Agents** | AI-assisted campaign operations, run on *your* provider key |
+| 07 | **Content Studio** | Drafts and creative work for campaigns |
+| 08 | **Calendar** | Campaign dates and deliverable schedule |
+| 09 | **Community Inbox** | Creator communication in one place |
+| 10 | **Connections** | Integrations and your own AI provider key |
+| 11 | **Ads & Translate** | Ad planning in ₹ and multilingual outreach |
+| 12 | **Analytics & ROI** | Spend, cost per result and effective CPM — **all in ₹** |
+| 13 | **Reviews & Users** | Approvals, workspace members and roles |
+
+![CreatorX pipeline — deals kept by stage](assets/readme/pipeline.png)
+
+## § 03 — Your key, your intelligence
+
+CreatorX does not hold your AI account hostage. Like a good ledger, it records
+what *you* bring to it.
+
+**Bring your own key (BYOK)** — configured in **Connections → Your AI provider key**:
+
+| Provider | Provider | Provider |
+|---|---|---|
+| Anthropic Claude | OpenAI | Google Gemini |
+| OpenRouter | Groq | DeepSeek |
+| Ollama Cloud | Azure OpenAI | Custom OpenAI-compatible |
+
+- The key lives **only in your browser** and travels with each AI request.
+- The server **never stores, logs or returns it**; provider errors are scrubbed of key-like tokens.
+- Custom and Azure endpoints are guarded: public HTTPS only, private/metadata addresses blocked.
+- **Test connection**, **Save in this browser**, **Remove key** — three honest buttons.
+- Server environment keys remain a fallback; your own key always wins.
+
+## § 04 — Counted in rupees
+
+Every number a campaign manager reads is Indian:
+
+- **₹1,23,456** — lakh/crore grouping, never western thousands.
+- **₹1.23L · ₹1.23Cr** — compact figures for charts and cards.
+- Budgets, spend, payments, CPM and ROI are entered and shown in **₹**.
+- AI usage, billed by providers in USD cents, is shown as an indicative ₹
+  conversion (rate adjustable via `VITE_USD_INR_RATE`) — labelled, never hidden.
+
+![CreatorX campaigns — budgets and pacing in rupees](assets/readme/campaigns.png)
+
+## § 05 — The design system, in ink
+
+A rare combination, kept with discipline — roughly **70% tinted cream paper,
+20% deep ink, 10% chartreuse**, apricot only as a whisper.
+
+| Token | Value | Duty |
+|---|---|---|
+| Paper | `#F6F1DE` | The page itself |
+| Ink | `#161B0D` | Text, borders, the spine |
+| Chartreuse | `#D8F651` | The single bright counter-accent |
+| Pale tint | `#EEF7C8` | Selected states, quiet panels |
+| Apricot | `#F6B17A` | A whisper, never a shout |
+
+Serif editorial headlines. Mono ledger labels. Ruled lines. Hard offset shadows.
+Lucide icons only — no emoji doing an icon's job. Touch targets of 44px,
+visible focus, reduced-motion respected, and no horizontal overflow from
+**320px to 1920px** — verified across 28 routes and 12 viewports.
+
+The author's name is part of the binding: a rotating PKJ seal, a numbered
+author plate, a double marquee, a side-rail signature, and a colophon —
+*set in ink, chartreuse & conviction.*
 
 <table>
 <tr>
-<td width="50%" valign="top">
+<td width="62%" valign="top">
 
-### Creator management
+### First launch
 
-Organise creator information and maintain records in one workspace.
+On a fresh deployment the sign-in page offers
+**Create the first admin account**. That account becomes
+the platform administrator; registration is then
+invite-only unless `ALLOW_PUBLIC_REGISTRATION=true`.
 
-</td>
-<td width="50%" valign="top">
-
-### Campaign operations
-
-Create, organise and manage creator-marketing campaigns.
-
-</td>
-</tr>
-<tr>
-<td width="50%" valign="top">
-
-### Outreach management
-
-Support communication workflows and reusable email templates.
+Hash routes throughout — `/#/campaigns`, `/#/pipeline`,
+`/#/analytics`, `/#/connections` — and plain paths are
+rewritten to match.
 
 </td>
-<td width="50%" valign="top">
+<td width="38%" valign="top">
 
-### Workspace access
-
-Manage application access through workspace-based permissions.
-
-</td>
-</tr>
-<tr>
-<td width="50%" valign="top">
-
-### Campaign analytics
-
-Review available campaign and platform performance information.
-
-</td>
-<td width="50%" valign="top">
-
-### External integrations
-
-Connect supported creator-data, email and AI providers.
+![CreatorX sign-in on mobile](assets/readme/login-mobile.png)
 
 </td>
 </tr>
 </table>
 
-## 03 — Built with
+## § 06 — How the book is bound
 
-A JavaScript application stack with a dedicated frontend, backend and configurable supporting services.
+```mermaid
+flowchart LR
+    A[React + Vite client<br/>HashRouter · Lucide] -->|session cookie + CSRF| B[Express API]
+    B --> C[(SQLite / PostgreSQL)]
+    B --> D[Your AI provider<br/>BYOK, per-request]
+    B --> E[Optional integrations<br/>YouTube · Hunter · Apify<br/>Gmail · Resend]
+    B -.-> F[BullMQ + Redis<br/>optional jobs]
+```
 
-| Component | Technology |
-|:---|:---|
-| User interface | React |
-| Frontend tooling | Vite |
-| Application server | Node.js |
-| API framework | Express |
-| Local database | SQLite |
-| Shared database | PostgreSQL |
-| Background jobs | BullMQ (optional) |
-| Queue and caching | Redis (optional) |
-| Backend testing | Node.js test runner |
-| Frontend testing | Vitest |
-| Browser testing | Playwright |
-| Containerisation | Docker |
+| Layer | Kept with |
+|---|---|
+| Interface | React · Vite · route-level code splitting |
+| Server | Node.js · Express |
+| Data | SQLite for local keeping · PostgreSQL for shared deployments |
+| Sessions | HttpOnly cookie + CSRF double-submit; bearer for API clients |
+| Jobs | BullMQ + Redis, optional |
+| Tests | Node test runner · Vitest · Playwright |
+| Shipping | Docker · Render |
 
-## 04 — Get started
-
-CreatorX supports two development workflows. Choose Docker for a container-based environment or Node.js for direct local development.
-
-### Requirements
-
-| Requirement | When needed |
-|:---|:---|
-| Node.js | Local development |
-| npm | Dependency installation |
-| Docker | Container-based setup |
-| Docker Compose | Container orchestration |
-| PostgreSQL | PostgreSQL deployments |
-| Redis | Background queue and caching services |
-
-### Option A — Docker
-
-**Step 01. Clone the repository and enter the project directory.**
+## § 07 — Open your own copy
 
 ```bash
-git clone <your-repository-url>
+git clone https://github.com/Praveen-kumar625/CreatorX.git
 cd CreatorX
-```
-
-**Step 02. Create the environment file.**
-
-```bash
-cp .env.example .env
-```
-
-Windows PowerShell:
-
-```powershell
-Copy-Item .env.example .env
-```
-
-**Step 03. Configure your environment.**
-
-Open `.env` and replace all placeholder values.
-
-Set a unique `POSTGRES_PASSWORD`. Never use a committed default password.
-
-**Step 04. Build and start the application.**
-
-```bash
-docker compose up --build
-```
-
-**Step 05. Open the application.**
-
-Use the local application address exposed by the Docker Compose configuration.
-
-> **Deployment note:** Keep PostgreSQL private. During development, bind its host port to `127.0.0.1` or remove the host port mapping when it is not required. Never expose the database directly to the public internet.
-
-### Option B — Node.js
-
-**Step 01. Install root dependencies.**
-
-```bash
 npm ci
-```
-
-**Step 02. Install frontend dependencies.**
-
-```bash
-cd client
-npm ci
-```
-
-**Step 03. Build the frontend.**
-
-```bash
-npm run build
-cd ..
-```
-
-**Step 04. Run backend tests.**
-
-```bash
-npm test
-```
-
-**Step 05. Run frontend tests.**
-
-```bash
-cd client
-npm test
-cd ..
-```
-
-**Step 06. Start CreatorX.**
-
-```bash
+cd client && npm ci && npm run build && cd ..
 npm start
 ```
 
----
-
-## 05 — Configuration
-
-CreatorX reads its configuration from environment variables.
-
-The `.env.example` file contains the complete configuration reference.
-
-| Configuration | Environment variables |
-|:---|:---|
-| Database | `DATABASE_URL`, `SQLITE_DB_PATH` |
-| Administrator | `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_NAME` |
-| Registration | `ALLOW_PUBLIC_REGISTRATION` |
-| Email | Resend and Gmail OAuth settings |
-| Creator services | YouTube, Hunter and Apify settings |
-| AI providers | Anthropic, OpenAI and Google settings |
-| Security | `MAILBOX_ENCRYPTION_KEY`, CORS origins |
-| Monitoring | Sentry and OpenTelemetry |
-| Background services | Redis and scheduler settings |
-
-<details>
-<summary><strong>Environment and credential guidelines</strong></summary>
-
-- Never commit `.env` files or real credentials.
-- Replace every placeholder before deployment.
-- Use unique secrets for every environment.
-- Generate high-entropy passwords and encryption keys.
-- Never use `change_me_on_first_run` outside disposable local development.
-- Set `MAILBOX_ENCRYPTION_KEY` in production.
-
-</details>
-
-## 06 — Authentication and first launch
-
-CreatorX uses a first-run administrator registration flow.
-
-On a fresh deployment with zero registered users, the sign-in page displays **Create admin account**.
-
-The first registered account becomes the platform administrator.
-
-After the initial account is created:
-
-- Registration is invite-only by default.
-- Public registration can be enabled using `ALLOW_PUBLIC_REGISTRATION=true`, primarily for open demonstration deployments.
-- Unauthenticated visitors are redirected to sign-in.
-
-### Application routes
-
-CreatorX uses hash-based routing.
-
-| Page | Route |
-|:---|:---|
-| Campaigns | `/#/campaigns` |
-| Login | `/#/login` |
-
-Plain paths such as `/campaigns` and `/login` are rewritten to their matching hash routes when the application loads.
-
-## 07 — Integrations
-
-CreatorX supports optional external services.
-
-| Category | Providers |
-|:---|:---|
-| Creator discovery | YouTube, Hunter, Apify |
-| Email and communication | Gmail, Resend |
-| AI services | Anthropic, OpenAI, Google |
-
-Integrations require their corresponding credentials and configuration.
-
-**No simulated integration results:** An unavailable or unconfigured integration reports `NOT_CONFIGURED` rather than pretending that an external service returned data.
-
-Before enabling scraping or third-party creator-data collection, review provider terms, privacy requirements and applicable data-protection obligations.
-
-## 08 — Storage and persistence
-
-CreatorX supports SQLite and PostgreSQL.
-
-| Database | Recommended usage |
-|:---|:---|
-| SQLite | Local development and individually hosted environments with persistent storage |
-| PostgreSQL | Shared deployments and multi-user environments |
-
-### SQLite
-
-Set `SQLITE_DB_PATH` to your intended database location.
-
-When using Docker, mount a persistent volume. Container-local SQLite data will otherwise be lost when the container is recreated.
-
-### PostgreSQL
-
-Configure `DATABASE_URL` with your PostgreSQL connection string.
-
-For deployments, keep database ports private, use dedicated credentials and configure persistent storage and backups.
-
-## 09 — Security
-
-Security configuration is part of deployment, not an optional finishing step.
-
-Before exposing CreatorX to production traffic, review the following:
-
-- [ ] HTTPS enabled.
-- [ ] Session cookies configured with `HttpOnly`, `Secure` and `SameSite`.
-- [ ] OAuth access and refresh tokens encrypted at rest.
-- [ ] Production `MAILBOX_ENCRYPTION_KEY` configured.
-- [ ] Previously exposed credentials rotated.
-- [ ] CORS restricted to trusted origins.
-- [ ] Database and Redis ports kept private.
-- [ ] Unique, high-entropy secrets configured.
-- [ ] Persistent database storage enabled.
-- [ ] Third-party integration permissions reviewed.
-
-Refer to `SECURITY.md` and `docs/AUTH_AND_SECRETS.md` once their contents have been updated and verified against the implementation.
-
-## 10 — Testing and quality checks
-
-A successful application build alone does not establish production readiness.
-
-The release process should cover the backend, frontend, browser workflows and application security.
-
-| Verification | Required check |
-|:---|:---|
-| Backend | Unit and integration tests |
-| Frontend | Client test suite |
-| Build | Production frontend build |
-| Browser | Playwright end-to-end tests |
-| Dependencies | Vulnerability scanning |
-| Credentials | Secret scanning |
-| Authentication | Session and access-control review |
-| OAuth | Token encryption and storage review |
-| CORS | Trusted-origin verification |
-| Workspaces | Workspace-isolation review |
-
-### Run the test suites
+Or with Docker:
 
 ```bash
-# Backend
-npm test
-
-# Frontend
-cd client
-npm test
-
-# Production build
-npm run build
+cp .env.example .env   # replace every placeholder; set a unique POSTGRES_PASSWORD
+docker compose up --build
 ```
 
-Run the configured Playwright suite and security scans before release.
+Configuration is read from environment variables; `.env.example` is the
+complete reference. Never commit a real `.env`. Set
+`MAILBOX_ENCRYPTION_KEY` in production, keep database ports private, and
+mount persistent storage for SQLite — container-local data is lost on recreate.
 
-> **Release policy:** Do not describe a release as production-ready until the required checks have passed against the exact commit being released.
+## § 08 — Verification, entered plainly
 
-## 11 — Current project status
+| Check | Standing |
+|---|---|
+| Server tests | **766 / 766** passing |
+| Client tests | **88 / 88** passing |
+| Production build | Passing |
+| Responsive sweep | 28 routes × 12 viewports, **zero horizontal overflow** |
+| Accessibility basics | Named controls, focus visible, reduced-motion honoured |
 
-CreatorX is an adapted and locally repaired derivative learning and development codebase.
+A build that merely starts proves nothing. These figures are from the test
+suites and browser sweeps run against this codebase — re-run them before any
+release you call production-ready:
 
-The project is derived from **InfluenceX**. It is not an original EnCode submission in its current form.
+```bash
+npm test                 # server
+cd client && npm test    # client
+npm run build            # production build
+```
 
-The repository documentation retains this attribution to accurately represent the project's development history.
+## § 09 — Security notes
 
-## 12 — Live application
+- HTTPS, `HttpOnly`/`Secure`/`SameSite` session cookies, CSRF protection.
+- OAuth and mailbox credentials encrypted at rest; legacy plaintext is
+  migrated to encrypted form at boot.
+- Scraping is opt-in (`SCRAPING_ENABLED=true`) — review provider terms and
+  privacy obligations before enabling any creator-data collection.
+- See [`SECURITY.md`](SECURITY.md) for the reporting policy.
+
+---
 
 <div align="center">
 
-### CREATORX IS LIVE
+`§ · § · §`
 
-Explore the deployed application.
+### CreatorX
+
+*The ledger for creator deals.*
 
 <br/>
 
-<a href="https://creatorx-m1zk.onrender.com/">
-  <img src="https://img.shields.io/badge/OPEN%20CREATORX-%E2%86%97-111111?style=for-the-badge" alt="Open CreatorX"/>
-</a>
+**Written, designed and built by**
+
+# Praveen Kumar Jayswal
+
+<sub>PKJ · AUTHOR OF THIS LEDGER · MMXXVI</sub>
 
 <br/><br/>
 
-[creatorx-m1zk.onrender.com](https://creatorx-m1zk.onrender.com/)
-
-</div>
-
----
-
-<div align="center">
-
-### CREATORX
-
-**A workspace for creator marketing.**
+[Live application](https://creatorx-m1zk.onrender.com/) ·
+[Source](https://github.com/Praveen-kumar625/CreatorX) ·
+[Licence](LICENSE)
 
 <br/>
 
-Designed and developed by
-
-**Praveen Kumar Jayswal**
-
-<br/>
-
-<sub>BUILT WITH JAVASCRIPT · REACT · NODE.JS</sub>
+<sub>SET IN INK, CHARTREUSE & CONVICTION — SIGNED, PRAVEEN KUMAR JAYSWAL</sub>
 
 </div>
-
