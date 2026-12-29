@@ -21,6 +21,13 @@ export function csrfHeaders(method = 'GET') {
 // Aegis: BYOK key rides only AI routes, not every API request.
 const BYOK_PATH = /^\/(llm|agents|conductor|translate|ads|content|discovery|pipeline)\b/;
 
+export function currentWorkspaceId() {
+  if (typeof window === 'undefined') return null;
+  if (window.__CreatorX_workspace_id) return window.__CreatorX_workspace_id;
+  try { return localStorage.getItem('CreatorX_current_workspace') || null; }
+  catch { return null; }
+}
+
 async function request(path, options = {}) {
   const { timeoutMs, signal: callerSignal, headers: callerHeaders, body, ai, ...fetchOptions } = options;
   const headers = {
@@ -31,10 +38,12 @@ async function request(path, options = {}) {
   };
 
   // Propagate current workspace context to the backend.
-  // WorkspaceContext sets window.__CreatorX_workspace_id.
-  if (typeof window !== 'undefined' && window.__CreatorX_workspace_id) {
-    headers['X-Workspace-Id'] = window.__CreatorX_workspace_id;
-  }
+  // WorkspaceContext sets window.__CreatorX_workspace_id, but child-page
+  // effects run before that provider effect on first mount. Read the same
+  // persisted selection synchronously as a fallback so the first request
+  // cannot race into the server's default workspace.
+  const workspaceId = currentWorkspaceId();
+  if (workspaceId) headers['X-Workspace-Id'] = workspaceId;
 
   // Hard timeout so a cold/sleeping server can never leave the app on a
   // permanent loading screen (auth/me gates the first render). Caller
@@ -293,7 +302,7 @@ export const api = {
 
   // Download CSV with auth (for buttons in UI)
   downloadCsv: async (path, filename) => {
-    const res = await fetch(`${BASE}${path}`, { credentials: 'same-origin', headers: window.__CreatorX_workspace_id ? { 'X-Workspace-Id': window.__CreatorX_workspace_id } : {} });
+    const res = await fetch(`${BASE}${path}`, { credentials: 'same-origin', headers: currentWorkspaceId() ? { 'X-Workspace-Id': currentWorkspaceId() } : {} });
     if (!res.ok) throw new Error(`Export failed: ${res.status}`);
     const blob = await res.blob();
     const url = URL.createObjectURL(blob);
@@ -348,9 +357,9 @@ export const api = {
   // Streaming variant: returns { planId } right away; progress arrives on the
   // plan's SSE channel. Falls back to conductorPlan when EventSource is absent.
   conductorPlanStart: (goal, opts = {}) => request('/conductor/plan/start', { method: 'POST', body: { goal }, ...opts }),
-  listConductorPlans: () => request('/conductor/plans'),
-  getConductorPlan: (id) => request(`/conductor/plans/${id}`),
-  conductorRun: (planId, body = {}) => request(`/conductor/plans/${planId}/run`, { method: 'POST', body }),
+  listConductorPlans: (opts = {}) => request('/conductor/plans', opts),
+  getConductorPlan: (id, opts = {}) => request(`/conductor/plans/${encodeURIComponent(id)}`, opts),
+  conductorRun: (planId, body = {}) => request(`/conductor/plans/${encodeURIComponent(planId)}/run`, { method: 'POST', body }),
   // SSE stream of a plan's build + execution progress. The server resolves the
   // workspace from the plan row, so no workspace param is sent (or trusted).
   streamConductorPlan: (planId) => new EventSource(`${BASE}/conductor/plans/${encodeURIComponent(planId)}/stream`),

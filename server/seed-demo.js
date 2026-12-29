@@ -5,7 +5,7 @@
  * Run:  node server/seed-demo.js
  *
  * Creates:
- *   - A demo admin user (demo@CreatorX.dev / demo1234)
+ *   - A demo admin user (demo@creatorx.dev / demo1234)
  *   - Two sample campaigns (Gaming Q2 + AI Tools Launch)
  *   - 12 KOLs across YouTube / TikTok / Instagram with realistic stats
  *   - Draft outreach emails using the built-in template system
@@ -36,7 +36,7 @@ const SAMPLE_KOLS = [
 ];
 
 async function seedAdmin() {
-  const email = 'demo@CreatorX.dev';
+  const email = 'demo@creatorx.dev';
   const existing = await queryOne('SELECT id FROM users WHERE email = ?', [email]);
   if (existing) {
     console.log(`• admin ${email} already exists`);
@@ -195,7 +195,7 @@ async function main() {
   const campaigns = await seedCampaigns(workspaceId);
   await seedKols(campaigns, workspaceId);
   await seedDraftContacts(workspaceId);
-  console.log('\nDone. Log in with demo@CreatorX.dev / demo1234');
+  console.log('\nDone. Log in with demo@creatorx.dev / demo1234');
   process.exit(0);
 }
 

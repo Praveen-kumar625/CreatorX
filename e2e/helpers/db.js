@@ -47,7 +47,7 @@ const uuid = () => crypto.randomUUID();
 /** The demo admin's workspace + its first campaign, as created by seed-demo.js. */
 function demoWorkspace() {
   return withDb((db) => {
-    const user = db.prepare('SELECT id FROM users WHERE email = ?').get('demo@CreatorX.dev');
+    const user = db.prepare('SELECT id FROM users WHERE email = ?').get('demo@creatorx.dev');
     if (!user) throw new Error('demo admin missing — did global setup run the seeder?');
     const ws = db.prepare(
       'SELECT id, name FROM workspaces WHERE owner_user_id = ? ORDER BY created_at ASC LIMIT 1'

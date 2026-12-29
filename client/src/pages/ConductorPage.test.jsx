@@ -54,6 +54,11 @@ vi.mock('../api/client', () => ({
 const toastSpies = { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() };
 vi.mock('../components/Toast', () => ({ useToast: () => toastSpies }));
 
+const workspaceState = vi.hoisted(() => ({ currentId: 'ws-1', loading: false }));
+vi.mock('../WorkspaceContext', () => ({
+  useWorkspace: () => workspaceState,
+}));
+
 import { api } from '../api/client';
 import { I18nProvider } from '../i18n';
 import { CampaignContext } from '../CampaignContext';
@@ -67,14 +72,29 @@ const PLAN = {
   rationale: 'research then draft',
 };
 
-function renderPage() {
-  return render(
+function pageElement() {
+  return (
     <I18nProvider>
       <CampaignContext.Provider value={{ campaigns: [], selectedCampaignId: '', selectedCampaign: null }}>
         <ConductorPage />
       </CampaignContext.Provider>
     </I18nProvider>
   );
+}
+
+function renderPage() {
+  return render(pageElement());
+}
+
+function deferred() {
+  let resolve;
+  let reject;
+  const promise = new Promise((res, rej) => { resolve = res; reject = rej; });
+  return { promise, resolve, reject };
+}
+
+function recentPlan(id, goal) {
+  return { id, goal, status: 'complete', created_at: '2026-12-29T10:00:00Z' };
 }
 
 /** Type a goal and press "Build plan"; resolves once the stream is open. */
@@ -88,6 +108,8 @@ async function startPlanning(user) {
 
 beforeEach(() => {
   h.instances.length = 0;
+  workspaceState.currentId = 'ws-1';
+  workspaceState.loading = false;
   vi.clearAllMocks();
   api.listConductorPlans.mockResolvedValue({ plans: [] });
   api.conductorPlanStart.mockResolvedValue({ planId: 'plan-1', status: 'building' });
@@ -295,5 +317,99 @@ describe('ConductorPage — fallbacks', () => {
 
     expect(api.getConductorPlan).toHaveBeenCalledWith('plan-1');
     expect(await screen.findByText('Proposed plan')).toBeInTheDocument();
+  });
+});
+
+
+describe('ConductorPage — recent plans loading and View', () => {
+  it('waits for workspace validation before loading recent plans', async () => {
+    workspaceState.loading = true;
+    const { rerender } = renderPage();
+
+    expect(screen.getByText('Loading recent plans...')).toBeInTheDocument();
+    expect(api.listConductorPlans).not.toHaveBeenCalled();
+
+    workspaceState.loading = false;
+    rerender(pageElement());
+
+    await waitFor(() => expect(api.listConductorPlans).toHaveBeenCalledTimes(1));
+    expect(await screen.findByText('No plans yet. Describe a goal above.')).toBeInTheDocument();
+  });
+
+  it('shows a retryable recent-plans error instead of a false empty state', async () => {
+    const networkError = new Error('Could not reach the server. It may be waking up — please retry in a moment.');
+    networkError.code = 'NETWORK';
+    api.listConductorPlans
+      .mockRejectedValueOnce(networkError)
+      .mockRejectedValueOnce(networkError)
+      .mockRejectedValueOnce(networkError)
+      .mockResolvedValueOnce({ plans: [recentPlan('plan-9', 'Recovered plan')] });
+    const user = userEvent.setup();
+    renderPage();
+
+    // Three automatic attempts happen before the manual Retry is offered.
+    const retry = await screen.findByRole('button', { name: 'Retry' }, { timeout: 5000 });
+    expect(screen.getByRole('alert')).toHaveTextContent(/Could not reach the server/i);
+    expect(screen.queryByText('No plans yet. Describe a goal above.')).not.toBeInTheDocument();
+
+    await user.click(retry);
+    expect(await screen.findByText('Recovered plan')).toBeInTheDocument();
+  }, 10000);
+
+  it('retries a transient View failure and shows loading on that row', async () => {
+    api.listConductorPlans.mockResolvedValue({ plans: [recentPlan('plan-1', 'Launch plan')] });
+    const networkError = new Error('Could not reach the server. It may be waking up — please retry in a moment.');
+    networkError.code = 'NETWORK';
+    api.getConductorPlan
+      .mockRejectedValueOnce(networkError)
+      .mockResolvedValueOnce({
+        id: 'plan-1', goal: 'Launch plan', status: 'complete',
+        plan: { rationale: 'Loaded after retry', steps: [] },
+      });
+    const user = userEvent.setup();
+    renderPage();
+
+    const view = await screen.findByRole('button', { name: 'View' });
+    await user.click(view);
+
+    expect(await screen.findByText('Loaded after retry', {}, { timeout: 5000 })).toBeInTheDocument();
+    expect(api.getConductorPlan).toHaveBeenCalledTimes(2);
+    expect(api.getConductorPlan.mock.calls[0][0]).toBe('plan-1');
+    expect(api.getConductorPlan.mock.calls[0][1].signal).toBeInstanceOf(AbortSignal);
+  }, 10000);
+
+  it('ignores a slower earlier View response when a newer plan is opened', async () => {
+    api.listConductorPlans.mockResolvedValue({
+      plans: [recentPlan('plan-1', 'First plan'), recentPlan('plan-2', 'Second plan')],
+    });
+    const first = deferred();
+    const second = deferred();
+    api.getConductorPlan.mockImplementation((id) => (
+      id === 'plan-1' ? first.promise : second.promise
+    ));
+    const user = userEvent.setup();
+    renderPage();
+
+    const views = await screen.findAllByRole('button', { name: 'View' });
+    await user.click(views[0]);
+    expect(screen.getByRole('button', { name: 'Loading...' })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'View' }));
+
+    await act(async () => {
+      second.resolve({
+        id: 'plan-2', goal: 'Second plan', status: 'complete',
+        plan: { rationale: 'Newest response wins', steps: [] },
+      });
+    });
+    expect(await screen.findByText('Newest response wins')).toBeInTheDocument();
+
+    await act(async () => {
+      first.resolve({
+        id: 'plan-1', goal: 'First plan', status: 'complete',
+        plan: { rationale: 'Stale response must not win', steps: [] },
+      });
+    });
+    expect(screen.queryByText('Stale response must not win')).not.toBeInTheDocument();
+    expect(screen.getByText('Newest response wins')).toBeInTheDocument();
   });
 });

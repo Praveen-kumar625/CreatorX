@@ -33,7 +33,7 @@ const PORT = parseInt(process.env.E2E_PORT, 10) || 8080;
 const BASE_URL = `http://localhost:${PORT}`;
 const STORAGE_STATE = path.join(TMP_DIR, 'admin-storage-state.json');
 
-const ADMIN = { email: 'demo@CreatorX.dev', password: 'demo1234' };
+const ADMIN = { email: 'demo@creatorx.dev', password: 'demo1234' };
 
 /**
  * Env handed to `node server/index.js` (webServer) and to the demo seeder.

@@ -8,7 +8,7 @@
  * context without a round-trip.
  */
 
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { api } from './api/client';
 
 const STORAGE_KEY = 'CreatorX_current_workspace';
@@ -16,51 +16,76 @@ const WorkspaceContext = createContext(null);
 
 export function WorkspaceProvider({ children }) {
   const [workspaces, setWorkspaces] = useState([]);
-  const [currentId, setCurrentId] = useState(() => localStorage.getItem(STORAGE_KEY) || null);
+  const [currentId, setCurrentIdState] = useState(() => {
+    let id = null;
+    try { id = localStorage.getItem(STORAGE_KEY) || null; } catch { /* private mode */ }
+    if (typeof window !== 'undefined') window.__CreatorX_workspace_id = id;
+    return id;
+  });
   const [loading, setLoading] = useState(true);
+  const currentIdRef = useRef(currentId);
+  const refreshSeqRef = useRef(0);
 
   const currentWorkspace = workspaces.find(w => w.id === currentId) || null;
 
+  // Keep the API client's synchronous header source in step before React
+  // effects run. Child pages fetch in their own mount effects, which fire
+  // before this provider's effect; waiting for an effect created a race
+  // where Recent plans (and other first loads) used the default workspace.
+  const setCurrentId = useCallback((id) => {
+    currentIdRef.current = id;
+    if (typeof window !== 'undefined') window.__CreatorX_workspace_id = id;
+    try {
+      if (id) localStorage.setItem(STORAGE_KEY, id);
+      else localStorage.removeItem(STORAGE_KEY);
+    } catch { /* private mode */ }
+    setCurrentIdState(id);
+  }, []);
+
   const refresh = useCallback(async () => {
+    const seq = ++refreshSeqRef.current;
     try {
       const { workspaces: list = [] } = await api.listWorkspaces();
+      if (seq !== refreshSeqRef.current) return; // a newer refresh/logout won
       setWorkspaces(list);
-      // If current is invalid or unset, pick the first workspace
-      if (!list.find(w => w.id === currentId)) {
-        const first = list[0]?.id || null;
-        setCurrentId(first);
-        if (first) localStorage.setItem(STORAGE_KEY, first);
-        else localStorage.removeItem(STORAGE_KEY);
+      // If current is invalid or unset, pick the first workspace.
+      if (!list.find(w => w.id === currentIdRef.current)) {
+        setCurrentId(list[0]?.id || null);
       }
     } catch (e) {
-      console.warn('[workspace] failed to load workspaces:', e.message);
+      if (seq === refreshSeqRef.current) {
+        console.warn('[workspace] failed to load workspaces:', e.message);
+      }
     } finally {
-      setLoading(false);
+      if (seq === refreshSeqRef.current) setLoading(false);
     }
-  }, [currentId]);
+  }, [setCurrentId]);
 
   const switchWorkspace = useCallback((id) => {
+    refreshSeqRef.current++;
     setCurrentId(id);
-    if (id) localStorage.setItem(STORAGE_KEY, id);
-    else localStorage.removeItem(STORAGE_KEY);
     // Reload so every in-memory query cache is invalidated
     window.location.reload();
-  }, []);
+  }, [setCurrentId]);
 
   useEffect(() => {
     refresh();
     // Re-sync when auth events fire
     const reload = () => refresh();
-    window.addEventListener('auth:login', reload);
-    window.addEventListener('auth:logout', () => {
+    const clear = () => {
+      refreshSeqRef.current++;
       setWorkspaces([]);
       setCurrentId(null);
-      localStorage.removeItem(STORAGE_KEY);
-    });
-    return () => {
-      window.removeEventListener('auth:login', reload);
+      setLoading(false);
     };
-  }, [refresh]);
+    window.addEventListener('auth:login', reload);
+    window.addEventListener('auth:logout', clear);
+    return () => {
+      refreshSeqRef.current++;
+      window.removeEventListener('auth:login', reload);
+      window.removeEventListener('auth:logout', clear);
+    };
+  }, [refresh, setCurrentId]);
 
   // Globally expose the current workspace id so api/client.js can pick it
   // up for the X-Workspace-Id header. Safer than a circular import.

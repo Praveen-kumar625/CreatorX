@@ -3,8 +3,45 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { api, toastApiError } from '../api/client';
 import { formatUsdCentsAsINR } from '../utils/currency';
 import { useCampaign } from '../CampaignContext';
+import { useWorkspace } from '../WorkspaceContext';
 import { useToast } from '../components/Toast';
 import { useI18n } from '../i18n';
+
+function isTransientReadError(error) {
+  return error?.code === 'NETWORK'
+    || error?.code === 'TIMEOUT'
+    || [502, 503, 504].includes(error?.statusCode);
+}
+
+function waitForRetry(ms, signal) {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(signal.reason || new DOMException('Aborted', 'AbortError'));
+      return;
+    }
+    const timer = setTimeout(resolve, ms);
+    signal?.addEventListener('abort', () => {
+      clearTimeout(timer);
+      reject(signal.reason || new DOMException('Aborted', 'AbortError'));
+    }, { once: true });
+  });
+}
+
+async function readWithRetry(read, signal) {
+  let lastError;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      return await read({ signal });
+    } catch (error) {
+      lastError = error;
+      if (signal?.aborted || error?.name === 'AbortError' || !isTransientReadError(error) || attempt === 2) {
+        throw error;
+      }
+      await waitForRetry(attempt === 0 ? 750 : 1750, signal);
+    }
+  }
+  throw lastError;
+}
 
 /**
  * Conductor UI — describe a goal in natural language, Claude produces a
@@ -26,7 +63,11 @@ export default function ConductorPage() {
   const [isPlanning, setIsPlanning] = useState(false);
   const [isRunning, setIsRunning] = useState(false);
   const [recentPlans, setRecentPlans] = useState([]);
+  const [recentLoading, setRecentLoading] = useState(true);
+  const [recentError, setRecentError] = useState('');
   const [inspectedPlan, setInspectedPlan] = useState(null);
+  const [viewingPlanId, setViewingPlanId] = useState(null);
+  const [viewError, setViewError] = useState('');
   const [planElapsed, setPlanElapsed] = useState(0);
   const [planError, setPlanError] = useState('');
   // Live progress
@@ -40,12 +81,17 @@ export default function ConductorPage() {
   const planGenRef = useRef(0);
   const watchdogRef = useRef(null);
   const approvePollRef = useRef(null);
+  const recentSeqRef = useRef(0);
+  const recentAbortRef = useRef(null);
+  const viewSeqRef = useRef(0);
+  const viewAbortRef = useRef(null);
   // One EventSource at a time, ref-tracked so it is closed before reopening
   // and on unmount (PR #13 lifecycle discipline).
   const streamRef = useRef(null);
   const toast = useToast();
   const { t } = useI18n();
   const { selectedCampaignId, campaigns } = useCampaign();
+  const { currentId: currentWorkspaceId, loading: workspaceLoading } = useWorkspace();
   const currentCampaign = campaigns?.find(c => c.id === selectedCampaignId);
 
   // Canned goal presets — mostly for users who don't know what to type.
@@ -71,7 +117,20 @@ export default function ConductorPage() {
     },
   ];
 
-  useEffect(() => { loadRecent(); }, []);
+  useEffect(() => {
+    if (workspaceLoading) {
+      setRecentLoading(true);
+      return undefined;
+    }
+    loadRecent();
+    return () => {
+      recentSeqRef.current++;
+      recentAbortRef.current?.abort();
+    };
+    // loadRecent is intentionally recreated each render; workspace identity
+    // is the reload trigger.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [workspaceLoading, currentWorkspaceId]);
 
   const closeStream = useCallback(() => {
     if (watchdogRef.current) { clearTimeout(watchdogRef.current); watchdogRef.current = null; }
@@ -99,6 +158,10 @@ export default function ConductorPage() {
     stopPolling();
     closeStream();
     if (planAbortRef.current) planAbortRef.current.abort();
+    recentSeqRef.current++;
+    recentAbortRef.current?.abort();
+    viewSeqRef.current++;
+    viewAbortRef.current?.abort();
   }, [closeStream, stopPolling]);
 
   function supportsSse() {
@@ -139,10 +202,49 @@ export default function ConductorPage() {
   }
 
   async function loadRecent() {
+    const seq = ++recentSeqRef.current;
+    recentAbortRef.current?.abort();
+    const controller = new AbortController();
+    recentAbortRef.current = controller;
+    setRecentLoading(true);
     try {
-      const r = await api.listConductorPlans();
-      setRecentPlans(r.plans || []);
-    } catch (e) { /* ok */ }
+      const r = await readWithRetry(
+        (opts) => api.listConductorPlans(opts),
+        controller.signal,
+      );
+      if (seq !== recentSeqRef.current) return;
+      setRecentPlans(Array.isArray(r.plans) ? r.plans : []);
+      setRecentError('');
+    } catch (e) {
+      if (seq !== recentSeqRef.current || e?.name === 'AbortError') return;
+      // Keep any already-loaded rows visible; show the failure + Retry
+      // instead of silently pretending there are no plans.
+      setRecentError(toastApiError(e, toast, t) || t('common.error_load_failed'));
+    } finally {
+      if (seq === recentSeqRef.current) setRecentLoading(false);
+    }
+  }
+
+  async function handleViewPlan(plan) {
+    const seq = ++viewSeqRef.current;
+    viewAbortRef.current?.abort();
+    const controller = new AbortController();
+    viewAbortRef.current = controller;
+    setViewingPlanId(plan.id);
+    setViewError('');
+    try {
+      const full = await readWithRetry(
+        (opts) => api.getConductorPlan(plan.id, opts),
+        controller.signal,
+      );
+      if (seq !== viewSeqRef.current) return;
+      setInspectedPlan(full);
+    } catch (e) {
+      if (seq !== viewSeqRef.current || e?.name === 'AbortError') return;
+      setViewError(toastApiError(e, toast, t) || t('common.error_load_failed'));
+    } finally {
+      if (seq === viewSeqRef.current) setViewingPlanId(null);
+    }
   }
 
   function resetPlanUi() {
@@ -711,11 +813,33 @@ export default function ConductorPage() {
         </div>
       )}
 
-      <div className="card" style={{ marginTop: 16 }}>
+      <div className="card" style={{ marginTop: 16 }} aria-busy={recentLoading || Boolean(viewingPlanId)}>
         <h3 style={{ marginBottom: 14 }}>{t('conductor.recent', { count: recentPlans.length })}</h3>
-        {recentPlans.length === 0 ? (
+        {recentLoading && recentPlans.length === 0 && (
+          <div className="empty-state" role="status"><p>{t('conductor.recent_loading')}</p></div>
+        )}
+        {!recentLoading && recentError && recentPlans.length === 0 && (
+          <div className="empty-state" role="alert">
+            <p>{recentError}</p>
+            <button type="button" className="btn btn-secondary btn-sm" onClick={loadRecent}>
+              {t('common.retry')}
+            </button>
+          </div>
+        )}
+        {recentPlans.length > 0 && recentError && (
+          <div role="alert" style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 12, fontSize: 13, color: 'var(--danger)' }}>
+            <span>{recentError}</span>
+            <button type="button" className="btn btn-secondary btn-sm" onClick={loadRecent}>
+              {t('common.retry')}
+            </button>
+          </div>
+        )}
+        {viewError && (
+          <div role="alert" style={{ marginBottom: 12, fontSize: 13, color: 'var(--danger)' }}>{viewError}</div>
+        )}
+        {!recentLoading && !recentError && recentPlans.length === 0 ? (
           <div className="empty-state"><p>{t('conductor.no_plans')}</p></div>
-        ) : (
+        ) : recentPlans.length === 0 ? null : (
           <div className="table-container">
             <table>
               <thead><tr><th>{t('conductor.col_goal')}</th><th>{t('conductor.col_status')}</th><th>{t('conductor.col_created')}</th><th></th></tr></thead>
@@ -732,12 +856,15 @@ export default function ConductorPage() {
                     </td>
                     <td style={{ fontSize: 12, color: 'var(--text-muted)' }}>{new Date(p.created_at).toLocaleString()}</td>
                     <td>
-                      <button className="btn btn-secondary btn-sm" onClick={async () => {
-                        try {
-                          const full = await api.getConductorPlan(p.id);
-                          setInspectedPlan(full);
-                        } catch (e) { toast.error(e.message); }
-                      }}>{t('conductor.view')}</button>
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        onClick={() => handleViewPlan(p)}
+                        disabled={viewingPlanId === p.id}
+                        aria-busy={viewingPlanId === p.id}
+                      >
+                        {viewingPlanId === p.id ? t('common.loading') : t('conductor.view')}
+                      </button>
                     </td>
                   </tr>
                 ))}

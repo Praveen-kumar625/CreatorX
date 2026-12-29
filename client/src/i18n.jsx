@@ -641,6 +641,7 @@ const MESSAGES = {
       execution_result: 'Execution result',
       view_output: 'View output',
       recent: 'Recent plans ({{count}})',
+      recent_loading: 'Loading recent plans...',
       no_plans: 'No plans yet. Describe a goal above.',
       col_goal: 'Goal',
       col_status: 'Status',
