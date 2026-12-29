@@ -1,5 +1,5 @@
 /* Author: Praveen Kumar Jayswal */
-import React, { useState, useCallback, useMemo, createContext, useContext } from 'react';
+import React, { useState, useCallback, useMemo, useRef, useEffect, createContext, useContext } from 'react';
 
 const ToastContext = createContext();
 
@@ -7,16 +7,41 @@ export function useToast() {
   return useContext(ToastContext);
 }
 
+const MAX_TOASTS = 5;
+
 export function ToastProvider({ children }) {
   const [toasts, setToasts] = useState([]);
+  const timersRef = useRef(new Map());
+
+  const dismissToast = useCallback((id) => {
+    const timer = timersRef.current.get(id);
+    if (timer) { clearTimeout(timer); timersRef.current.delete(id); }
+    setToasts(prev => prev.filter(t => t.id !== id));
+  }, []);
+
+  // No timer may outlive the provider (setState on an unmounted tree).
+  useEffect(() => () => {
+    for (const timer of timersRef.current.values()) clearTimeout(timer);
+    timersRef.current.clear();
+  }, []);
 
   const addToast = useCallback((message, type = 'info', duration = 4000) => {
     const id = Date.now() + Math.random();
-    setToasts(prev => [...prev, { id, message, type }]);
+    setToasts(prev => {
+      // Cap the stack: a burst of errors must not bury the page (or the
+      // live region) under dozens of toasts. Oldest drops first.
+      const next = [...prev, { id, message, type }];
+      const dropped = next.slice(0, Math.max(0, next.length - MAX_TOASTS));
+      for (const d of dropped) {
+        const timer = timersRef.current.get(d.id);
+        if (timer) { clearTimeout(timer); timersRef.current.delete(d.id); }
+      }
+      return next.slice(-MAX_TOASTS);
+    });
     if (duration > 0) {
-      setTimeout(() => setToasts(prev => prev.filter(t => t.id !== id)), duration);
+      timersRef.current.set(id, setTimeout(() => dismissToast(id), duration));
     }
-  }, []);
+  }, [dismissToast]);
 
   // useMemo, not useCallback — this is a memoized object of functions, not a
   // function itself (useCallback's first argument must be a function).
@@ -34,14 +59,22 @@ export function ToastProvider({ children }) {
     <ToastContext.Provider value={value}>
       {children}
       <div
-        role="status"
-        aria-live="polite"
         style={{
           position: 'fixed', bottom: '24px', right: '24px', zIndex: 9999,
           display: 'flex', flexDirection: 'column-reverse', gap: '8px', maxWidth: '400px',
         }}>
-        {toasts.map(t => (
-          <ToastItem key={t.id} toast={t} onDismiss={() => setToasts(prev => prev.filter(x => x.id !== t.id))} />
+        {/* Errors interrupt (assertive); everything else is polite. One
+            mixed region announced failures as politely as successes. */}
+        <div role="status" aria-live="polite" style={{ display: 'contents' }}>
+          {toasts.filter(t => t.type !== 'error').map(t => (
+            <ToastItem key={t.id} toast={t} onDismiss={() => dismissToast(t.id)} />
+          ))}
+        </div>
+        {/* No permanently-mounted empty role=alert region: it pollutes
+            alert queries/announcements. The error item itself carries
+            role="alert" (implicitly assertive) when inserted. */}
+        {toasts.filter(t => t.type === 'error').map(t => (
+          <ToastItem key={t.id} toast={t} onDismiss={() => dismissToast(t.id)} />
         ))}
       </div>
     </ToastContext.Provider>
@@ -59,12 +92,12 @@ function ToastItem({ toast, onDismiss }) {
   const s = TOAST_STYLES[toast.type] || TOAST_STYLES.info;
   return (
     <div
-      onClick={onDismiss}
+      role={toast.type === 'error' ? 'alert' : undefined}
       style={{
         background: 'var(--bg-secondary)', border: `1px solid ${s.border}`,
         borderLeft: `3px solid ${s.color}`, borderRadius: '8px',
         padding: '12px 16px', display: 'flex', alignItems: 'flex-start', gap: '10px',
-        cursor: 'pointer', animation: 'fadeIn 0.2s ease', boxShadow: '0 4px 20px rgba(0,0,0,0.3)',
+        animation: 'fadeIn 0.2s ease', boxShadow: '0 4px 20px rgba(0,0,0,0.3)',
         fontSize: '13px', color: 'var(--text-primary)', lineHeight: '1.4',
       }}
     >
@@ -76,6 +109,17 @@ function ToastItem({ toast, onDismiss }) {
         {s.icon}
       </span>
       <span style={{ flex: 1 }}>{toast.message}</span>
+      <button
+        type="button"
+        onClick={onDismiss}
+        aria-label="Dismiss notification"
+        style={{
+          background: 'none', border: 'none', cursor: 'pointer', padding: '2px 4px',
+          color: 'var(--text-muted)', fontSize: '13px', lineHeight: 1, flexShrink: 0,
+        }}
+      >
+        <span aria-hidden="true">✕</span>
+      </button>
     </div>
   );
 }

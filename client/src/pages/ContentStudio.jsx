@@ -7,6 +7,7 @@ import { useI18n } from '../i18n';
 import Modal from '../components/Modal';
 import FormField from '../components/FormField';
 import { toLocalInputValue, localInputValueToIso } from '../utils/datetime';
+import { isSafeHttpUrl, isSafeImageSrc } from '../utils/safeUrl';
 
 // Audit D-5: only follow image-download links to provider domains we
 // actually use. Defends against a compromised LLM/agent returning a
@@ -61,6 +62,12 @@ export default function ContentStudio() {
   const [isGenerating, setIsGenerating] = useState(false);
   const [events, setEvents] = useState([]);
   const [currentOutput, setCurrentOutput] = useState(null);
+  // Snapshot of the format the current output was generated AS. Switching
+  // the format picker afterwards must not reinterpret (or save/publish) a
+  // text piece as an image piece or vice versa.
+  const [outputMeta, setOutputMeta] = useState(null);
+  const outputFormat = outputMeta?.format || format;
+  const outputIsImage = outputMeta ? outputMeta.kind === 'image' : isImage;
   const [activeRunId, setActiveRunId] = useState(null);
   const srcRef = useRef(null);
   const toast = useToast();
@@ -75,25 +82,36 @@ export default function ContentStudio() {
   const [isSavingVoice, setIsSavingVoice] = useState(false);
   const [isSavingPiece, setIsSavingPiece] = useState(false);
   const pollRef = useRef(null);
+  const genRef = useRef(0);
+  const generatingRef = useRef(false);
+  const savingRef = useRef(false);
+  const publishingRef = useRef(false);
+  const schedulingRef = useRef(false);
+  const presetsSeqRef = useRef(0);
+  const piecesSeqRef = useRef(0);
 
   useEffect(() => {
     loadVoices();
     loadPieces();
-    loadPresets();
     return () => {
       if (srcRef.current) srcRef.current.close();
       if (pollRef.current) clearInterval(pollRef.current);
+      genRef.current++;
     };
   }, []);
 
   useEffect(() => { loadPresets(); }, [format, isImage]);
 
   async function loadPresets() {
+    const seq = ++presetsSeqRef.current;
     try {
       const type = isImage ? 'image' : 'text';
       const r = await api.listPromptPresets({ type, limit: 12 });
-      setPresets(r.presets || []);
-    } catch (e) { /* ok */ }
+      if (seq !== presetsSeqRef.current) return;
+      setPresets(Array.isArray(r.presets) ? r.presets : []);
+    } catch (e) {
+      if (seq === presetsSeqRef.current) toast.error(e.message);
+    }
   }
 
   function applyPreset(preset) {
@@ -122,9 +140,10 @@ export default function ContentStudio() {
 
   const [scheduling, setScheduling] = useState(false);
   async function handleSchedule() {
-    if (!currentOutput || scheduling) return;
+    if (!currentOutput || schedulingRef.current) return;
+    schedulingRef.current = true;
     setScheduling(true);
-    const content = isImage
+    const content = outputIsImage
       ? { title: currentOutput.original_brief || '', body: currentOutput.url || '', image_url: currentOutput.url }
       : {
           title: currentOutput.title,
@@ -134,7 +153,7 @@ export default function ContentStudio() {
         };
     try {
       await api.schedulePublish({
-        platforms: defaultPlatformsFor(format),
+        platforms: defaultPlatformsFor(outputFormat),
         scheduled_at: localInputValueToIso(scheduleAt),
         content,
         mode: 'intent',
@@ -143,7 +162,7 @@ export default function ContentStudio() {
       setShowScheduleModal(false);
     } catch (e) {
       toast.error(e.message);
-    } finally { setScheduling(false); }
+    } finally { schedulingRef.current = false; setScheduling(false); }
   }
 
   async function loadVoices() {
@@ -182,10 +201,15 @@ export default function ContentStudio() {
     }
   }
   async function loadPieces() {
+    const seq = ++piecesSeqRef.current;
     try {
       const r = await api.listContentPieces({ limit: 20 });
-      setPieces(r.pieces || []);
-    } catch (e) { /* ok */ }
+      if (seq !== piecesSeqRef.current) return;
+      setPieces(Array.isArray(r.pieces) ? r.pieces : []);
+    } catch (e) {
+      // A failed library load must not look like an empty library.
+      if (seq === piecesSeqRef.current) toast.error(e.message);
+    }
   }
 
   async function handleGenerate() {
@@ -193,13 +217,20 @@ export default function ContentStudio() {
       toast.error(t('studio.brief_required'));
       return;
     }
+    if (generatingRef.current) return;
+    generatingRef.current = true;
+    const gen = ++genRef.current;
+    const genFormat = format;
+    const genIsImage = isImage;
     setIsGenerating(true);
     setCurrentOutput(null);
+    setOutputMeta(null);
+    setPublishResults(null);
     setEvents([{ type: 'started', data: { agent: 'content-text' } }]);
 
     const voice = voices.find(v => v.id === voiceId);
-    const agentId = isImage ? 'content-visual' : 'content-text';
-    const input = isImage
+    const agentId = genIsImage ? 'content-visual' : 'content-text';
+    const input = genIsImage
       ? {
           brief: brief.trim(),
           mode: enrichPrompt ? 'enrich' : 'direct',
@@ -208,7 +239,7 @@ export default function ContentStudio() {
           brand_voice: voice ? { tone_words: voice.tone_words } : undefined,
         }
       : {
-          format,
+          format: genFormat,
           brief: brief.trim(),
           audience: audience.trim() || undefined,
           keywords: keywords.split(',').map(k => k.trim()).filter(Boolean),
@@ -234,16 +265,26 @@ export default function ContentStudio() {
 
       for (const ev of ['started', 'progress', 'thinking', 'partial', 'complete', 'error']) {
         src.addEventListener(ev, (e) => {
+          // Events from a superseded generation must not overwrite the
+          // current one (regenerate while the old stream is still open).
+          if (gen !== genRef.current) return;
           try {
             const parsed = JSON.parse(e.data);
             setEvents(prev => [...prev, { type: ev, ...(parsed || {}) }]);
             if (ev === 'complete') {
               setCurrentOutput(parsed.data?.output || null);
+              setOutputMeta({ format: genFormat, kind: genIsImage ? 'image' : 'text' });
+              generatingRef.current = false;
               setIsGenerating(false);
+              src.close();
+              if (srcRef.current === src) srcRef.current = null;
             }
             if (ev === 'error') {
               toast.error(parsed.data?.message || t('studio.publisher_failed'));
+              generatingRef.current = false;
               setIsGenerating(false);
+              src.close();
+              if (srcRef.current === src) srcRef.current = null;
             }
           } catch { /* ignore */ }
         });
@@ -251,48 +292,61 @@ export default function ContentStudio() {
       src.addEventListener('closed', () => {
         src.close();
         if (srcRef.current === src) srcRef.current = null;
+        if (gen !== genRef.current) return;
+        generatingRef.current = false;
         setIsGenerating(false);
       });
       // Transport failure (cold start, proxy drop): EventSource would
       // reconnect forever and leave "Generating…" stuck. Poll the run
       // row to its terminal state instead.
       src.onerror = () => {
+        if (gen !== genRef.current) { src.close(); return; }
         src.close();
         if (srcRef.current === src) srcRef.current = null;
         if (pollRef.current) clearInterval(pollRef.current);
+      genRef.current++;
         let tries = 0;
         pollRef.current = setInterval(async () => {
+          if (gen !== genRef.current) { clearInterval(pollRef.current); pollRef.current = null; return; }
           tries++;
           try {
             const run = await api.getAgentRun(r.runId);
+            if (gen !== genRef.current) return;
             if (run.status === 'complete') {
               clearInterval(pollRef.current); pollRef.current = null;
               setCurrentOutput(run.output?.output || run.output || null);
+              setOutputMeta({ format: genFormat, kind: genIsImage ? 'image' : 'text' });
+              generatingRef.current = false;
               setIsGenerating(false);
             } else if (run.status === 'error' || tries > 60) {
               clearInterval(pollRef.current); pollRef.current = null;
               toast.error(run.error || t('studio.publisher_failed'));
+              generatingRef.current = false;
               setIsGenerating(false);
             }
           } catch {
             if (tries > 60) {
               clearInterval(pollRef.current); pollRef.current = null;
+              generatingRef.current = false;
               setIsGenerating(false);
             }
           }
         }, 3000);
       };
     } catch (e) {
+      if (gen !== genRef.current) return;
       toast.error(e.message);
+      generatingRef.current = false;
       setIsGenerating(false);
     }
   }
 
   async function handleSave() {
-    if (!currentOutput || isSavingPiece) return;
+    if (!currentOutput || savingRef.current) return;
+    savingRef.current = true;
     setIsSavingPiece(true);
     try {
-      if (isImage) {
+      if (outputIsImage) {
         let persistedUrl = currentOutput.url;
         let persistedBytes = null;
         try {
@@ -320,7 +374,7 @@ export default function ContentStudio() {
         });
       } else {
         await api.createContentPiece({
-          type: format,
+          type: outputFormat,
           title: currentOutput.title || '',
           body: currentOutput.body || '',
           status: 'draft',
@@ -338,6 +392,7 @@ export default function ContentStudio() {
     } catch (e) {
       toast.error(e.message);
     } finally {
+      savingRef.current = false;
       setIsSavingPiece(false);
     }
   }
@@ -347,16 +402,18 @@ export default function ContentStudio() {
     const text = currentOutput.title
       ? `${currentOutput.title}\n\n${currentOutput.body}${currentOutput.hashtags?.length ? '\n\n' + currentOutput.hashtags.join(' ') : ''}`
       : currentOutput.body;
+    if (!navigator.clipboard?.writeText) { toast.error(t('common.error')); return; }
     navigator.clipboard.writeText(text)
       .then(() => toast.success(t('studio.copied')))
       .catch(() => toast.error(t('common.error')));
   }
 
   async function handlePublish(platforms) {
-    if (!currentOutput) return;
+    if (!currentOutput || publishingRef.current) return;
+    publishingRef.current = true;
     setIsPublishing(true);
     try {
-      const content = isImage
+      const content = outputIsImage
         ? { title: currentOutput.original_brief || '', body: currentOutput.original_brief || '', image_url: currentOutput.url }
         : {
             title: currentOutput.title,
@@ -370,7 +427,7 @@ export default function ContentStudio() {
         await new Promise(res => setTimeout(res, 500));
         const run = await api.getAgentRun(r.runId);
         if (run.status === 'complete') {
-          setPublishResults(run.output?.results || []);
+          setPublishResults(Array.isArray(run.output?.results) ? run.output.results : []);
           break;
         }
         if (run.status === 'error') {
@@ -382,6 +439,7 @@ export default function ContentStudio() {
     } catch (e) {
       toast.error(e.message);
     } finally {
+      publishingRef.current = false;
       setIsPublishing(false);
     }
   }
@@ -416,6 +474,8 @@ export default function ContentStudio() {
             {FORMATS.map(f => (
               <button
                 key={f.id}
+                type="button"
+                aria-pressed={format === f.id}
                 onClick={() => setFormat(f.id)}
                 style={{
                   padding: '10px 8px', border: `1px solid ${format === f.id ? 'var(--accent)' : 'var(--border)'}`,
@@ -439,6 +499,7 @@ export default function ContentStudio() {
                 {presets.map(p => (
                   <button
                     key={p.id}
+                    type="button"
                     onClick={() => applyPreset(p)}
                     style={{
                       padding: '4px 10px', fontSize: 11, borderRadius: 14,
@@ -455,8 +516,8 @@ export default function ContentStudio() {
           )}
 
           <div className="form-group">
-            <label className="form-label" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span>{isImage ? t('studio.brief_label_image') : t('studio.brief_label_text')}</span>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <label className="form-label" htmlFor="studio-brief">{isImage ? t('studio.brief_label_image') : t('studio.brief_label_text')}</label>
               {brief.trim() && (
                 <button
                   onClick={saveAsPreset}
@@ -467,8 +528,9 @@ export default function ContentStudio() {
                   title={t('studio.save_preset_tip')}
                 >{t('studio.save_preset')}</button>
               )}
-            </label>
+            </div>
             <textarea
+              id="studio-brief"
               className="form-textarea"
               placeholder={isImage ? t('studio.brief_placeholder_image') : t('studio.brief_placeholder_text')}
               value={brief}
@@ -480,8 +542,8 @@ export default function ContentStudio() {
           {isImage && (
             <div className="form-row">
               <div className="form-group">
-                <label className="form-label">{t('studio.size')}</label>
-                <select className="form-select" value={imageSize} onChange={e => setImageSize(e.target.value)}>
+                <label className="form-label" htmlFor="studio-size">{t('studio.size')}</label>
+                <select id="studio-size" className="form-select" value={imageSize} onChange={e => setImageSize(e.target.value)}>
                   <option value="2k">{t('studio.size_2k')}</option>
                   <option value="3k">{t('studio.size_3k')}</option>
                 </select>
@@ -498,19 +560,19 @@ export default function ContentStudio() {
 
           <div className="form-row">
             <div className="form-group">
-              <label className="form-label">{isImage ? t('studio.aspect') : t('studio.audience')}</label>
-              <input className="form-input" placeholder={isImage ? t('studio.aspect_placeholder') : t('studio.audience_placeholder')} value={audience} onChange={e => setAudience(e.target.value)} />
+              <label className="form-label" htmlFor="studio-audience">{isImage ? t('studio.aspect') : t('studio.audience')}</label>
+              <input id="studio-audience" className="form-input" placeholder={isImage ? t('studio.aspect_placeholder') : t('studio.audience_placeholder')} value={audience} onChange={e => setAudience(e.target.value)} />
             </div>
             <div className="form-group">
-              <label className="form-label" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span>{t('studio.brand_voice')}</span>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <label className="form-label" htmlFor="studio-voice">{t('studio.brand_voice')}</label>
                 <button
                   type="button"
                   onClick={() => setShowVoiceModal(true)}
                   style={{ fontSize: 11, color: 'var(--accent)', background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}
                 >{t('studio.brand_voice_new')}</button>
-              </label>
-              <select className="form-select" value={voiceId} onChange={e => setVoiceId(e.target.value)}>
+              </div>
+              <select id="studio-voice" className="form-select" value={voiceId} onChange={e => setVoiceId(e.target.value)}>
                 <option value="">{t('studio.brand_voice_none')}</option>
                 {voices.map(v => <option key={v.id} value={v.id}>{v.name}{v.is_default ? t('studio.brand_voice_default_suffix') : ''}</option>)}
               </select>
@@ -520,12 +582,12 @@ export default function ContentStudio() {
           {!isImage && (
             <div className="form-row">
               <div className="form-group">
-                <label className="form-label">{t('studio.keywords')}</label>
-                <input className="form-input" placeholder={t('studio.keywords_placeholder')} value={keywords} onChange={e => setKeywords(e.target.value)} />
+                <label className="form-label" htmlFor="studio-keywords">{t('studio.keywords')}</label>
+                <input id="studio-keywords" className="form-input" placeholder={t('studio.keywords_placeholder')} value={keywords} onChange={e => setKeywords(e.target.value)} />
               </div>
               <div className="form-group">
-                <label className="form-label">{t('studio.cta')}</label>
-                <input className="form-input" placeholder={t('studio.cta_placeholder')} value={cta} onChange={e => setCta(e.target.value)} />
+                <label className="form-label" htmlFor="studio-cta">{t('studio.cta')}</label>
+                <input id="studio-cta" className="form-input" placeholder={t('studio.cta_placeholder')} value={cta} onChange={e => setCta(e.target.value)} />
               </div>
             </div>
           )}
@@ -569,8 +631,9 @@ export default function ContentStudio() {
             </div>
           )}
 
-          {currentOutput && isImage && currentOutput.url && (
+          {currentOutput && outputIsImage && currentOutput.url && (
             <div>
+              {isSafeImageSrc(currentOutput.url) ? (
               <img
                 src={currentOutput.url}
                 alt={currentOutput.original_brief || 'Generated image'}
@@ -580,6 +643,11 @@ export default function ContentStudio() {
                   marginBottom: 12,
                 }}
               />
+              ) : (
+                <div role="alert" style={{ fontSize: 13, color: 'var(--danger)', marginBottom: 12 }}>
+                  {t('studio.unsafe_url')}
+                </div>
+              )}
               <details style={{ marginBottom: 12 }}>
                 <summary style={{ fontSize: 12, color: 'var(--text-muted)', cursor: 'pointer' }}>
                   {t('studio.prompt_used', { count: currentOutput.prompt?.length || 0 })}
@@ -592,7 +660,7 @@ export default function ContentStudio() {
                 </div>
               </details>
               <div className="btn-group">
-                <button className="btn btn-primary btn-sm" onClick={handleSave}>{t('studio.save')}</button>
+                <button className="btn btn-primary btn-sm" onClick={handleSave} disabled={isSavingPiece}>{t('studio.save')}</button>
                 {isSafeImageUrl(currentOutput.url) ? (
                   <a
                     className="btn btn-secondary btn-sm"
@@ -608,7 +676,7 @@ export default function ContentStudio() {
                     title={t('studio.unsafe_url_hint')}
                   >{t('studio.unsafe_url')}</button>
                 )}
-                <button className="btn btn-secondary btn-sm" onClick={handleGenerate}>{t('studio.regenerate')}</button>
+                <button className="btn btn-secondary btn-sm" onClick={handleGenerate} disabled={isGenerating}>{t('studio.regenerate')}</button>
               </div>
               <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 8 }}>
                 {currentOutput.size} · {currentOutput.provider} · {currentOutput.model}
@@ -616,7 +684,7 @@ export default function ContentStudio() {
             </div>
           )}
 
-          {currentOutput && !isImage && (
+          {currentOutput && !outputIsImage && (
             <div>
               {currentOutput.title && (
                 <div style={{ fontSize: 18, fontWeight: 700, marginBottom: 12 }}>{currentOutput.title}</div>
@@ -630,8 +698,8 @@ export default function ContentStudio() {
               </div>
               {currentOutput.hashtags?.length > 0 && (
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 12 }}>
-                  {currentOutput.hashtags.map(h => (
-                    <span key={h} style={{ fontSize: 12, color: 'var(--accent)' }}>{h.startsWith('#') ? h : '#' + h}</span>
+                  {currentOutput.hashtags.map((h, i) => (
+                    <span key={`${h}-${i}`} style={{ fontSize: 12, color: 'var(--accent)' }}>{String(h).startsWith('#') ? h : '#' + h}</span>
                   ))}
                 </div>
               )}
@@ -644,10 +712,10 @@ export default function ContentStudio() {
                 </details>
               )}
               <div className="btn-group">
-                <button className="btn btn-primary btn-sm" onClick={handleSave}>{t('studio.save')}</button>
+                <button className="btn btn-primary btn-sm" onClick={handleSave} disabled={isSavingPiece}>{t('studio.save')}</button>
                 <button className="btn btn-secondary btn-sm" onClick={handleCopy}>{t('studio.copy')}</button>
-                <button className="btn btn-secondary btn-sm" onClick={handleGenerate}>{t('studio.regenerate')}</button>
-                <button className="btn btn-secondary btn-sm" onClick={() => handlePublish(defaultPlatformsFor(format))} disabled={isPublishing}>
+                <button className="btn btn-secondary btn-sm" onClick={handleGenerate} disabled={isGenerating}>{t('studio.regenerate')}</button>
+                <button className="btn btn-secondary btn-sm" onClick={() => handlePublish(defaultPlatformsFor(outputFormat))} disabled={isPublishing}>
                   {isPublishing ? '...' : t('studio.publish')}
                 </button>
                 <button className="btn btn-secondary btn-sm" onClick={() => {
@@ -715,6 +783,7 @@ export default function ContentStudio() {
                       </div>
                     )}
                     <div style={{ display: 'flex', gap: 6 }}>
+                      {isSafeHttpUrl(r.intent_url) ? (
                       <a
                         className="btn btn-primary btn-sm"
                         href={r.intent_url}
@@ -724,6 +793,11 @@ export default function ContentStudio() {
                       >
                         {t('studio.open_in', { platform: r.platform })}
                       </a>
+                      ) : (
+                      <button className="btn btn-secondary btn-sm" disabled style={{ flex: 1 }}>
+                        {t('studio.unsafe_url')}
+                      </button>
+                      )}
                       <button
                         className="btn btn-secondary btn-sm"
                         onClick={async () => {
@@ -758,7 +832,7 @@ export default function ContentStudio() {
                   <span className="badge badge-gray" style={{ fontSize: 10 }}>{p.type}</span>
                   <button className="btn-icon" onClick={() => handleDelete(p.id)} style={{ padding: 4 }} aria-label={t('common.delete')} title={t('common.delete')}>🗑</button>
                 </div>
-                {p.type === 'image' && p.body ? (
+                {p.type === 'image' && p.body && isSafeImageSrc(p.body) ? (
                   <a href={p.body} target="_blank" rel="noopener noreferrer">
                     <img
                       src={p.body}
@@ -826,7 +900,7 @@ export default function ContentStudio() {
             <div className="modal-body">
               <p style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: 12 }}>
                 {t('studio.schedule_note')}
-                <strong>{defaultPlatformsFor(format).join(', ')}</strong>
+                <strong>{defaultPlatformsFor(outputFormat).join(', ')}</strong>
               </p>
               <FormField label={t('studio.scheduled_time')}>
                 <input

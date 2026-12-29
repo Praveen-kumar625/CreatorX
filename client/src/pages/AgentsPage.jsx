@@ -18,6 +18,9 @@ export default function AgentsPage() {
   const [activeRun, setActiveRun] = useState(null);
   const [events, setEvents] = useState([]);
   const srcRef = useRef(null);
+  const loadSeqRef = useRef(0);
+  const runGenRef = useRef(0);
+  const runInFlightRef = useRef(false);
   const toast = useToast();
 
   useEffect(() => { loadAll(); }, []);
@@ -25,7 +28,10 @@ export default function AgentsPage() {
   // Close any live SSE stream on unmount so it doesn't keep the connection
   // (and its setState callbacks) alive after navigating away.
   useEffect(() => () => {
+    runGenRef.current++;
+    loadSeqRef.current++;
     if (srcRef.current) {
+      srcRef.current.onerror = null;
       srcRef.current.close();
       srcRef.current = null;
     }
@@ -54,27 +60,43 @@ export default function AgentsPage() {
   }, []);
 
   async function loadAll() {
-    try {
-      const [a, r, c] = await Promise.all([
-        api.listAgents(),
-        api.listAgentRuns({ limit: 20 }),
-        api.getAgentCostSummary(),
-      ]);
-      setAgents(a.agents || []);
-      setRuns(r.runs || []);
-      setCost(c);
-    } catch (e) {
-      toast.error(e.message);
-    } finally {
-      setLoading(false);
+    const seq = ++loadSeqRef.current;
+    // allSettled, not all: one failing panel (e.g. run history) must not
+    // blank the agents catalog and cost summary that loaded fine.
+    const [a, r, c] = await Promise.allSettled([
+      api.listAgents(),
+      api.listAgentRuns({ limit: 20 }),
+      api.getAgentCostSummary(),
+    ]);
+    if (seq !== loadSeqRef.current) return;
+    const failures = [];
+    if (a.status === 'fulfilled') setAgents(Array.isArray(a.value.agents) ? a.value.agents : []);
+    else failures.push(a.reason);
+    if (r.status === 'fulfilled') setRuns(Array.isArray(r.value.runs) ? r.value.runs : []);
+    else failures.push(r.reason);
+    if (c.status === 'fulfilled') setCost(c.value);
+    else failures.push(c.reason);
+    if (failures.length) toast.error(failures.map(e => e?.message || String(e)).join('; '));
+    setLoading(false);
+  }
+
+  function closeStream() {
+    if (srcRef.current) {
+      srcRef.current.onerror = null;
+      srcRef.current.close();
+      srcRef.current = null;
     }
   }
 
   async function run(agentId, inputObj) {
+    if (runInFlightRef.current) return;
+    runInFlightRef.current = true;
+    const gen = ++runGenRef.current;
     try {
       setRunningAgentId(null);
       setEvents([{ type: 'started', data: { agent: agentId }, timestamp: new Date().toISOString() }]);
       const r = await api.runAgent(agentId, inputObj);
+      if (gen !== runGenRef.current) return;
       setActiveRun(r.runId);
       // Close the previous stream (re-running while one is live) before
       // opening a new one.
@@ -93,6 +115,8 @@ export default function AgentsPage() {
       src.addEventListener('closed', (e) => {
         src.close();
         if (srcRef.current === src) srcRef.current = null;
+        if (gen !== runGenRef.current) return;
+        runInFlightRef.current = false;
         loadAll();
       });
       // Transport drop: stop EventSource reconnecting forever and
@@ -100,17 +124,30 @@ export default function AgentsPage() {
       src.onerror = () => {
         src.close();
         if (srcRef.current === src) srcRef.current = null;
+        if (gen !== runGenRef.current) return;
+        runInFlightRef.current = false;
         loadAll();
       };
 
       function onEvt(e) {
+        if (gen !== runGenRef.current) return; // superseded run's stream
         try {
           const parsed = JSON.parse(e.data);
           setEvents(evts => [...evts, { type: e.type, ...(parsed || {}) }]);
         } catch { setEvents(evts => [...evts, { type: e.type, raw: e.data }]); }
+        // Terminal events end the run even if the server never sends
+        // 'closed' — otherwise the stream (and reconnect loop) lives on
+        // and history never refreshes.
+        if (e.type === 'complete' || e.type === 'error') {
+          src.close();
+          if (srcRef.current === src) srcRef.current = null;
+          runInFlightRef.current = false;
+          loadAll();
+        }
       }
     } catch (e) {
-      toast.error(e.message);
+      runInFlightRef.current = false;
+      if (gen === runGenRef.current) toast.error(e.message);
     }
   }
 
@@ -203,7 +240,7 @@ export default function AgentsPage() {
         <div className="card" style={{ marginTop: 16 }}>
           <div className="card-header">
             <h3>{t('agents.live_run_title', { id: activeRun.slice(0, 8) })}</h3>
-            <button className="btn-icon" onClick={() => setActiveRun(null)} aria-label={t('common.close')} title={t('common.close')}>✕</button>
+            <button className="btn-icon" onClick={() => { runGenRef.current++; runInFlightRef.current = false; closeStream(); setActiveRun(null); }} aria-label={t('common.close')} title={t('common.close')}>✕</button>
           </div>
           <div style={{ maxHeight: 300, overflowY: 'auto', fontFamily: 'monospace', fontSize: 12, background: 'var(--bg-input)', borderRadius: 8, padding: 12 }}>
             {events.map((e, i) => (

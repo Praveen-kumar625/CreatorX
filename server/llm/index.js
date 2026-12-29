@@ -376,14 +376,22 @@ async function callOpenAI({ provider = 'openai', model, messages, system, tools,
         endpoint = `${byok.baseUrl}/openai/deployments/${encodeURIComponent(model)}/chat/completions?api-version=2024-10-21`;
         authHeaders = { 'api-key': key };
       }
-      const r = await fetch(endpoint, { redirect: 'error',
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...authHeaders,
-      },
-      body: JSON.stringify(body),
-    });
+      // Custom/Azure base URLs are user-supplied: route through the
+      // SSRF-guarded fetch (DNS-pinned, redirects refused for bodied
+      // requests) so a rebinding hostname can't receive the API key at a
+      // private address. Fixed provider endpoints keep the plain fetch.
+      const r = (provider === 'custom' || provider === 'azure')
+        ? (await require('../web/web-fetch').safeFetchRaw(endpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', ...authHeaders },
+            body: JSON.stringify(body),
+            timeoutMs: 120000,
+          })).response
+        : await fetch(endpoint, { redirect: 'error',
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', ...authHeaders },
+            body: JSON.stringify(body),
+          });
     if (!r.ok) {
       const err = new Error(`${BYOK_PROVIDERS[provider].label} API ${r.status}: ${await r.text().then(t => scrubSecrets(t).slice(0, 300))}`);
       err.status = r.status;

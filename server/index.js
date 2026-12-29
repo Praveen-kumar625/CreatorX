@@ -88,7 +88,10 @@ const { defaultCache } = require('./cache');
 const apify = require('./apify-client');
 // Single guarded egress path for user-supplied URLs (SSRF: HTTPS-only,
 // private/metadata ranges blocked, every redirect hop re-validated).
-const { safeFetchRaw } = require('./web/web-fetch');
+const { safeFetchRaw, readBodyCapped } = require('./web/web-fetch');
+const { setOAuthBindingCookie, verifyOAuthBinding, clearOAuthBindingCookie } = require('./oauth-binding');
+const { parsePagination, clampLimit } = require('./pagination');
+const { classifySpaPath } = require('./spa-fallback');
 
 // Shared job queue for background work (scraping, enrichment, etc)
 // Pick the queue backend at boot. With REDIS_URL set, BullMQ takes over —
@@ -583,7 +586,9 @@ app.get(`${BASE_PATH}/api/auth/me`, async (req, res) => {
 app.get(`${BASE_PATH}/api/auth/google/init`, (req, res) => {
   try {
     if (!authGoogle.isConfigured()) return res.status(501).json({ error: 'Google SSO not configured on this deployment' });
-    const { url } = authGoogle.buildAuthorizeUrl({ returnTo: req.query.returnTo });
+    const { url, state } = authGoogle.buildAuthorizeUrl({ returnTo: req.query.returnTo });
+    // Bind the state to this browser (login-CSRF defence, oauth-binding.js).
+    setOAuthBindingCookie(res, state, req);
     res.json({ url });
   } catch (e) {
     res.status(500).json({ error: safeError(e) });
@@ -598,6 +603,7 @@ app.get(`${BASE_PATH}/api/auth/google/callback`, async (req, res) => {
     const { code, state, error: gErr } = req.query;
     if (gErr) return res.redirect(`${BASE_PATH}/auth?sso_error=${encodeURIComponent(gErr)}`);
     if (!code || !state) return res.redirect(`${BASE_PATH}/auth?sso_error=missing_code_or_state`);
+    if (!verifyOAuthBinding(req, state)) return res.redirect(`${BASE_PATH}/auth?sso_error=invalid_state`);
     const stateEntry = authGoogle.consumeState(state);
     if (!stateEntry) return res.redirect(`${BASE_PATH}/auth?sso_error=invalid_state`);
     const profile = await authGoogle.exchangeCodeForIdentity(code);
@@ -605,6 +611,7 @@ app.get(`${BASE_PATH}/api/auth/google/callback`, async (req, res) => {
     const { createSession } = require('./auth');
     const session = await createSession(userId);
     setSessionCookies(res, session.token, req);
+    clearOAuthBindingCookie(res, state, req);
     const returnTo = stateEntry.returnTo || '/';
     // Reject protocol-relative (//evil) and backslash redirects.
     const safeReturn = (typeof returnTo === 'string' && returnTo.startsWith('/') && !returnTo.startsWith('//') && !returnTo.includes('\\')) ? returnTo : '/';
@@ -735,8 +742,8 @@ app.get(`${BASE_PATH}/api/workspaces/:id/members`, authMiddleware, async (req, r
        FROM workspace_members wm
        JOIN users u ON u.id = wm.user_id
        WHERE wm.workspace_id = ?
-       ORDER BY wm.joined_at ASC`,
-      [req.params.id]
+       ORDER BY wm.joined_at ASC LIMIT ? OFFSET ?`,
+      [req.params.id, ...Object.values(parsePagination(req.query, { defaultLimit: 500, maxLimit: 1000 }))]
     );
     res.json({ members: result.rows || [] });
   } catch (e) {
@@ -884,17 +891,35 @@ app.post(`${BASE_PATH}/api/invitations/:token/accept`, authLimiter, async (req, 
     const existing = await queryOne('SELECT id FROM users WHERE email = ?', [invite.email]);
     if (existing) return res.status(409).json({ error: 'An account with this email already exists — log in instead', code: 'EMAIL_EXISTS' });
 
-    const created = await registerUser(invite.email, password, name);
+    // One transaction: claim the invitation atomically, create the user,
+    // add the membership. Previously these were independent writes — two
+    // concurrent accepts both passed the accepted_at check above, and a
+    // failure after registerUser left an orphan account whose email then
+    // permanently blocked the (still unaccepted) invitation with 409.
+    let created;
+    try {
+      created = await transaction(async (tx) => {
+        const user = await registerUser(invite.email, password, name, tx);
+        if (user.error) return user;
+        const claimed = await tx.exec(
+          'UPDATE invitations SET accepted_at = CURRENT_TIMESTAMP, accepted_user_id = ? WHERE id = ? AND accepted_at IS NULL',
+          [user.id, invite.id]
+        );
+        if (!claimed || claimed.rowCount !== 1) {
+          throw Object.assign(new Error('Invitation already used'), { code: 'INVITE_USED' });
+        }
+        const inviter = await tx.queryOne('SELECT invited_by FROM invitations WHERE id=?', [invite.id]);
+        await tx.exec(
+          'INSERT INTO workspace_members (workspace_id, user_id, role, invited_by) VALUES (?, ?, ?, ?)',
+          [invite.workspace_id, user.id, invite.role, inviter?.invited_by || null]
+        );
+        return user;
+      });
+    } catch (e) {
+      if (e.code === 'INVITE_USED') return res.status(410).json({ error: 'Invitation already used', code: 'INVITE_USED' });
+      throw e;
+    }
     if (created.error) return res.status(400).json({ error: created.error });
-
-    await exec(
-      'INSERT INTO workspace_members (workspace_id, user_id, role, invited_by) VALUES (?, ?, ?, ?)',
-      [invite.workspace_id, created.id, invite.role, (await queryOne('SELECT invited_by FROM invitations WHERE id=?', [invite.id]))?.invited_by]
-    );
-    await exec(
-      'UPDATE invitations SET accepted_at = CURRENT_TIMESTAMP, accepted_user_id = ? WHERE id = ?',
-      [created.id, invite.id]
-    );
 
     // Auto-login so the client can hop straight into the app.
     const login = await loginUser(invite.email, password);
@@ -972,12 +997,14 @@ app.post(`${BASE_PATH}/api/invite-codes`, authMiddleware, requirePlatformAdmin, 
 // Admin-only: list all invite codes (across all workspaces).
 app.get(`${BASE_PATH}/api/invite-codes`, authMiddleware, requirePlatformAdmin, async (req, res) => {
   try {
+    const { limit, offset } = parsePagination(req.query);
     const result = await query(
       `SELECT ic.*, w.name AS workspace_name, u.email AS created_by_email
        FROM invite_codes ic
        LEFT JOIN workspaces w ON ic.workspace_id = w.id
        LEFT JOIN users u ON ic.created_by = u.id
-       ORDER BY ic.created_at DESC`
+       ORDER BY ic.created_at DESC LIMIT ? OFFSET ?`,
+      [limit, offset]
     );
     res.json({ codes: result.rows || [] });
   } catch (e) {
@@ -990,7 +1017,7 @@ app.get(`${BASE_PATH}/api/invite-codes`, authMiddleware, requirePlatformAdmin, a
 app.get(`${BASE_PATH}/api/admin/apify-runs`, authMiddleware, requirePlatformAdmin, async (req, res) => {
   try {
     const status = req.query.status || null;
-    const limit = Math.min(parseInt(req.query.limit) || 100, 500);
+    const { limit } = parsePagination(req.query, { defaultLimit: 100, maxLimit: 500 });
     const runs = await apifyWatchdog.listRecentRuns({ query }, { status, limit });
     res.json({ runs, threshold_minutes: apifyWatchdog.STUCK_THRESHOLD_MINUTES });
   } catch (e) {
@@ -1138,36 +1165,43 @@ app.post(`${BASE_PATH}/api/auth/register-with-code`, authLimiter, async (req, re
     const dup = await queryOne('SELECT id FROM users WHERE email = ?', [email]);
     if (dup) return res.status(409).json({ error: 'An account with this email already exists — log in instead', code: 'EMAIL_EXISTS' });
 
-    // Reserve a use first (optimistic lock). We trust the SQL row count: an
-    // atomic UPDATE that does NOT bump the counter is the canonical race
-    // signal. The previous SELECT-after-UPDATE check could be confused by a
-    // concurrent DELETE on the row (audit S-4).
-    const before = ic.used_count;
-    const updated = await exec(
-      `UPDATE invite_codes SET used_count = used_count + 1
-       WHERE id = ? AND used_count = ? AND used_count < max_uses
-        AND (revoked_at IS NULL) AND (expires_at IS NULL OR expires_at > CURRENT_TIMESTAMP)`,
-      [ic.id, before]
-    );
-    if (!updated || updated.rowCount !== 1) {
-      return res.status(409).json({ error: 'Code was just used by someone else, please try again', code: 'CODE_RACE' });
+    // Reserve + register + join + audit row in ONE transaction. The old
+    // sequence compensated a failed registration by decrementing the
+    // counter, but a failure in the membership/redemption inserts burned
+    // the use and orphaned the account with no way to retry. Rollback now
+    // undoes the reservation with everything else.
+    // The reserve itself stays an optimistic-lock UPDATE: a row count of
+    // 0 is the canonical race signal (audit S-4).
+    let created;
+    try {
+      created = await transaction(async (tx) => {
+        const updated = await tx.exec(
+          `UPDATE invite_codes SET used_count = used_count + 1
+           WHERE id = ? AND used_count = ? AND used_count < max_uses
+            AND (revoked_at IS NULL) AND (expires_at IS NULL OR expires_at > CURRENT_TIMESTAMP)`,
+          [ic.id, ic.used_count]
+        );
+        if (!updated || updated.rowCount !== 1) {
+          throw Object.assign(new Error('Code was just used by someone else, please try again'), { code: 'CODE_RACE' });
+        }
+        const user = await registerUser(email, password, name, tx);
+        // Throwing rolls the reservation back with everything else.
+        if (user.error) throw Object.assign(new Error(user.error), { code: 'REGISTER_FAILED' });
+        await tx.exec(
+          'INSERT INTO workspace_members (workspace_id, user_id, role, invited_by) VALUES (?, ?, ?, ?)',
+          [ic.workspace_id, user.id, ic.role, null]
+        );
+        await tx.exec(
+          'INSERT INTO invite_code_redemptions (id, invite_code_id, user_id, email) VALUES (?, ?, ?, ?)',
+          [uuidv4(), ic.id, user.id, email]
+        );
+        return user;
+      });
+    } catch (e) {
+      if (e.code === 'CODE_RACE') return res.status(409).json({ error: e.message, code: 'CODE_RACE' });
+      if (e.code === 'REGISTER_FAILED') return res.status(400).json({ error: e.message });
+      throw e;
     }
-
-    const created = await registerUser(email, password, name);
-    if (created.error) {
-      // Roll back the use we reserved so the code isn't burned.
-      await exec('UPDATE invite_codes SET used_count = used_count - 1 WHERE id = ?', [ic.id]);
-      return res.status(400).json({ error: created.error });
-    }
-
-    await exec(
-      'INSERT INTO workspace_members (workspace_id, user_id, role, invited_by) VALUES (?, ?, ?, ?)',
-      [ic.workspace_id, created.id, ic.role, null]
-    );
-    await exec(
-      'INSERT INTO invite_code_redemptions (id, invite_code_id, user_id, email) VALUES (?, ?, ?, ?)',
-      [uuidv4(), ic.id, created.id, email]
-    );
 
     const login = await loginUser(email, password);
     if (login.token) setSessionCookies(res, login.token, req);
@@ -1309,9 +1343,10 @@ app.post(`${BASE_PATH}/api/llm/test`, rbac.requirePermission('agent.run'), async
 app.get(`${BASE_PATH}/api/campaigns`, rbac.requirePermission('campaign.read'), async (req, res) => {
   try {
     const s = scoped(req.workspace.id);
+    const { limit, offset } = parsePagination(req.query, { defaultLimit: 500, maxLimit: 1000 });
     const result = await s.query(
-      'SELECT * FROM campaigns WHERE workspace_id = ? ORDER BY created_at DESC',
-      [req.workspace.id]
+      'SELECT * FROM campaigns WHERE workspace_id = ? ORDER BY created_at DESC LIMIT ? OFFSET ?',
+      [req.workspace.id, limit, offset]
     );
     const campaigns = result.rows;
     // Single GROUP BY instead of N queries (audit S-6). One round-trip even
@@ -1397,12 +1432,25 @@ app.put(`${BASE_PATH}/api/campaigns/:id`, rbac.requirePermission('campaign.updat
 // Delete campaign
 app.delete(`${BASE_PATH}/api/campaigns/:id`, rbac.requirePermission('campaign.delete'), async (req, res) => {
   try {
-    const s = scoped(req.workspace.id);
-    const result = await s.exec(
-      'DELETE FROM campaigns WHERE id = ? AND workspace_id = ?',
-      [req.params.id, req.workspace.id]
-    );
-    if (result.rowCount === 0) return res.status(404).json({ error: 'Campaign not found' });
+    // contacts/kols reference campaigns without ON DELETE CASCADE, so a
+    // bare campaign DELETE fails under FK enforcement (Postgres always;
+    // SQLite with foreign_keys=ON) whenever the campaign has any KOLs.
+    // Remove children first, scoped, in one transaction.
+    const deleted = await transaction(async (tx) => {
+      const campaign = await tx.queryOne(
+        'SELECT id FROM campaigns WHERE id = ? AND workspace_id = ?',
+        [req.params.id, req.workspace.id]
+      );
+      if (!campaign) return 0;
+      await tx.exec('DELETE FROM contacts WHERE campaign_id = ? AND workspace_id = ?', [req.params.id, req.workspace.id]);
+      await tx.exec('DELETE FROM kols WHERE campaign_id = ? AND workspace_id = ?', [req.params.id, req.workspace.id]);
+      const result = await tx.exec(
+        'DELETE FROM campaigns WHERE id = ? AND workspace_id = ?',
+        [req.params.id, req.workspace.id]
+      );
+      return result.rowCount;
+    });
+    if (deleted === 0) return res.status(404).json({ error: 'Campaign not found' });
     res.json({ success: true });
   } catch (e) {
     res.status(500).json({ error: safeError(e) });
@@ -1421,7 +1469,9 @@ app.get(`${BASE_PATH}/api/campaigns/:campaignId/kols`, rbac.requirePermission('k
     if (status) { sql += ' AND status = ?'; params.push(status); }
     if (platform) { sql += ' AND platform = ?'; params.push(platform); }
     if (search) { sql += ' AND (username LIKE ? OR display_name LIKE ?)'; params.push(`%${search}%`, `%${search}%`); }
-    sql += ' ORDER BY collected_at DESC';
+    const { limit, offset } = parsePagination(req.query, { defaultLimit: 500, maxLimit: 1000 });
+    sql += ' ORDER BY collected_at DESC LIMIT ? OFFSET ?';
+    params.push(limit, offset);
     const result = await s.query(sql, params);
     const kols = result.rows;
     kols.forEach(k => k.contact_info = JSON.parse(k.contact_info || '{}'));
@@ -1585,7 +1635,9 @@ app.get(`${BASE_PATH}/api/campaigns/:campaignId/contacts`, rbac.requirePermissio
       FROM contacts c JOIN kols k ON c.kol_id = k.id AND k.workspace_id = c.workspace_id WHERE c.workspace_id = ? AND c.campaign_id = ?`;
     const params = [req.workspace.id, req.params.campaignId];
     if (status) { sql += ' AND c.status = ?'; params.push(status); }
-    sql += ' ORDER BY c.created_at DESC';
+    const { limit, offset } = parsePagination(req.query, { defaultLimit: 500, maxLimit: 1000 });
+    sql += ' ORDER BY c.created_at DESC LIMIT ? OFFSET ?';
+    params.push(limit, offset);
     const result = await s.query(sql, params);
     res.json(result.rows);
   } catch (e) {
@@ -1946,15 +1998,12 @@ app.post(`${BASE_PATH}/api/contacts/:id/reply`, rbac.requirePermission('contact.
 const { verifyResendSignature, verifyApifySignature } = require('./webhook-verify');
 
 // Idempotent webhook processing: first delivery wins, retries/replays are
-// acknowledged without re-running side effects.
-async function claimWebhookDelivery(provider, deliveryId) {
-  if (!deliveryId) return true; // unsigned dev mode: no id to dedupe on
-  const r = await exec(
-    'INSERT INTO webhook_deliveries (provider, delivery_id) VALUES (?, ?) ON CONFLICT(provider, delivery_id) DO NOTHING',
-    [provider, String(deliveryId)]
-  );
-  return (r.rowCount || 0) > 0;
-}
+// acknowledged without re-running side effects. Claims are released when
+// processing throws, so the provider's retry is not mistaken for a
+// duplicate and the event is not lost (webhook-deliveries.js).
+const { claimWebhookDelivery: claimDelivery, releaseWebhookDelivery: releaseDelivery } = require('./webhook-deliveries');
+const claimWebhookDelivery = (provider, deliveryId) => claimDelivery(exec, provider, deliveryId);
+const releaseWebhookDelivery = (provider, deliveryId) => releaseDelivery(exec, provider, deliveryId);
 
 app.post(`${BASE_PATH}/api/webhooks/resend/inbound`, async (req, res) => {
   // Verify webhook signature
@@ -2047,6 +2096,7 @@ app.post(`${BASE_PATH}/api/webhooks/resend/inbound`, async (req, res) => {
 
     res.json({ success: true, contactId, pipelineJobId });
   } catch (e) {
+    await releaseWebhookDelivery('resend-inbound', req.headers['svix-id']);
     console.error('[Inbound Email] Error:', e.message);
     res.status(500).json({ error: safeError(e) });
   }
@@ -2143,6 +2193,7 @@ app.post(`${BASE_PATH}/api/webhooks/resend/events`, async (req, res) => {
 
     res.json({ success: true, recorded });
   } catch (e) {
+    await releaseWebhookDelivery('resend-events', req.headers['svix-id']);
     console.error('[Email Events] Error:', e.message);
     res.status(500).json({ error: safeError(e) });
   }
@@ -2170,7 +2221,8 @@ app.post(`${BASE_PATH}/api/webhooks/apify`, async (req, res) => {
     //     userId, createdAt, ... }
     const evt = req.body || {};
     const runId = evt.resource?.id;
-    if (runId && !(await claimWebhookDelivery('apify', `${runId}:${evt.resource?.status || ''}:${evt.createdAt || ''}`))) {
+    const deliveryId = runId ? `${runId}:${evt.resource?.status || ''}:${evt.createdAt || ''}` : null;
+    if (runId && !(await claimWebhookDelivery('apify', deliveryId))) {
       return res.json({ ok: true, runId, duplicate: true });
     }
     const actorId = evt.resource?.actId;
@@ -2208,6 +2260,10 @@ app.post(`${BASE_PATH}/api/webhooks/apify`, async (req, res) => {
 
     res.json({ ok: true, runId, status: internalStatus });
   } catch (e) {
+    const evt = req.body || {};
+    if (evt.resource?.id) {
+      await releaseWebhookDelivery('apify', `${evt.resource.id}:${evt.resource?.status || ''}:${evt.createdAt || ''}`);
+    }
     console.error('[apify-webhook] error:', e.message);
     res.status(500).json({ error: safeError(e) });
   }
@@ -2483,7 +2539,8 @@ async function safeUpsertId(tx, table, itemId, workspaceId) {
 app.get(`${BASE_PATH}/api/data/content`, rbac.requirePermission('data.read'), async (req, res) => {
   try {
     const s = scoped(req.workspace.id);
-    const result = await s.query('SELECT * FROM content_data WHERE workspace_id = ? ORDER BY publish_date DESC', [req.workspace.id]);
+    const { limit, offset } = parsePagination(req.query, { defaultLimit: 500, maxLimit: 1000 });
+    const result = await s.query('SELECT * FROM content_data WHERE workspace_id = ? ORDER BY publish_date DESC LIMIT ? OFFSET ?', [req.workspace.id, limit, offset]);
     res.json(result.rows);
   } catch (e) {
     res.status(500).json({ error: safeError(e) });
@@ -2522,7 +2579,8 @@ app.post(`${BASE_PATH}/api/data/content`, rbac.requirePermission('data.sync'), a
 app.get(`${BASE_PATH}/api/data/registrations`, rbac.requirePermission('data.read'), async (req, res) => {
   try {
     const s = scoped(req.workspace.id);
-    const result = await s.query('SELECT * FROM registration_data WHERE workspace_id = ? ORDER BY date ASC', [req.workspace.id]);
+    const { limit, offset } = parsePagination(req.query, { defaultLimit: 1000, maxLimit: 5000 });
+    const result = await s.query('SELECT * FROM registration_data WHERE workspace_id = ? ORDER BY date ASC LIMIT ? OFFSET ?', [req.workspace.id, limit, offset]);
     res.json(result.rows);
   } catch (e) {
     res.status(500).json({ error: safeError(e) });
@@ -2617,7 +2675,8 @@ app.get(`${BASE_PATH}/api/auth/roles`, (req, res) => {
 // List all users
 app.get(`${BASE_PATH}/api/users`, authMiddleware, rbac.requirePermission('user.manage'), async (req, res) => {
   try {
-    const result = await query('SELECT id, email, name, role, avatar_url, created_at, last_login FROM users ORDER BY created_at DESC');
+    const { limit, offset } = parsePagination(req.query, { defaultLimit: 500, maxLimit: 1000 });
+    const result = await query('SELECT id, email, name, role, avatar_url, created_at, last_login FROM users ORDER BY created_at DESC LIMIT ? OFFSET ?', [limit, offset]);
     res.json(result.rows || []);
   } catch (e) {
     res.status(500).json({ error: safeError(e) });
@@ -2665,9 +2724,14 @@ app.delete(`${BASE_PATH}/api/users/:id`, authMiddleware, rbac.requirePermission(
     if (req.params.id === req.user.id) {
       return res.status(400).json({ error: 'Cannot delete your own account' });
     }
-    await exec('DELETE FROM sessions WHERE user_id=?', [req.params.id]);
-    await exec('DELETE FROM workspaces WHERE owner_user_id=?', [req.params.id]);
-    await exec('DELETE FROM users WHERE id=?', [req.params.id]);
+    // Atomic: a failure between these left a session-less user or
+    // owner-less workspaces. workspace_members rows cascade from both
+    // workspaces and users under FK enforcement.
+    await transaction(async (tx) => {
+      await tx.exec('DELETE FROM sessions WHERE user_id=?', [req.params.id]);
+      await tx.exec('DELETE FROM workspaces WHERE owner_user_id=?', [req.params.id]);
+      await tx.exec('DELETE FROM users WHERE id=?', [req.params.id]);
+    });
     res.json({ success: true });
   } catch (e) {
     res.status(500).json({ error: safeError(e) });
@@ -2869,7 +2933,7 @@ app.get(`${BASE_PATH}/api/agents/runs`, rbac.requirePermission('data.read'), asy
     if (agent_id) { sql += ' AND agent_id = ?'; params.push(agent_id); }
     if (status) { sql += ' AND status = ?'; params.push(status); }
     sql += ' ORDER BY started_at DESC LIMIT ?';
-    params.push(Math.max(1, Math.min(parseInt(limit) || 50, 200)));
+    params.push(clampLimit(limit, 50, 200));
     const result = await s.query(sql, params);
     res.json({ runs: result.rows || [] });
   } catch (e) {
@@ -2883,7 +2947,7 @@ app.get(`${BASE_PATH}/api/agents/runs/:runId`, rbac.requirePermission('data.read
     const s = scoped(req.workspace.id);
     const run = await s.queryOne('SELECT * FROM agent_runs WHERE id = ? AND workspace_id = ?', [req.params.runId, req.workspace.id]);
     if (!run) return res.status(404).json({ error: 'Run not found' });
-    const traces = await query('SELECT event_type, data, timestamp FROM agent_traces WHERE run_id = ? ORDER BY timestamp ASC', [req.params.runId]);
+    const traces = await query('SELECT event_type, data, timestamp FROM agent_traces WHERE run_id = ? ORDER BY timestamp ASC LIMIT 1000', [req.params.runId]);
     run.input = run.input ? JSON.parse(run.input) : null;
     run.output = run.output ? JSON.parse(run.output) : null;
     run.traces = (traces.rows || []).map(t => ({ ...t, data: JSON.parse(t.data || '{}') }));
@@ -2988,7 +3052,7 @@ app.get(`${BASE_PATH}/api/agents/runs/:runId/stream`, async (req, res) => {
     const stream = agentRuntime.getRunStream(req.params.runId);
     if (!stream) {
       // Run already finished — replay traces from DB
-      const traces = await query('SELECT event_type, data, timestamp FROM agent_traces WHERE run_id = ? ORDER BY timestamp ASC', [req.params.runId]);
+      const traces = await query('SELECT event_type, data, timestamp FROM agent_traces WHERE run_id = ? ORDER BY timestamp ASC LIMIT 1000', [req.params.runId]);
       let sawTerminal = false;
       for (const t of traces.rows || []) {
         if (t.event_type === 'complete' || t.event_type === 'error') sawTerminal = true;
@@ -3043,7 +3107,7 @@ app.get(`${BASE_PATH}/api/content/pieces`, rbac.requirePermission('content.read'
     if (type) { sql += ' AND type = ?'; params.push(type); }
     if (status) { sql += ' AND status = ?'; params.push(status); }
     sql += ' ORDER BY created_at DESC LIMIT ?';
-    params.push(Math.max(1, Math.min(parseInt(limit) || 50, 200)));
+    params.push(clampLimit(limit, 50, 200));
     const result = await s.query(sql, params);
     const pieces = (result.rows || []).map(p => ({
       ...p,
@@ -3129,14 +3193,15 @@ app.post(`${BASE_PATH}/api/util/fetch-as-data-url`, rbac.requirePermission('cont
     if (!r.ok) return res.status(502).json({ error: `Upstream ${r.status}` });
 
     const contentType = r.headers.get('content-type') || 'application/octet-stream';
-    // 10 MB hard cap
-    const lengthHeader = parseInt(r.headers.get('content-length') || '0');
-    if (lengthHeader > 10 * 1024 * 1024) return res.status(413).json({ error: 'Content too large (>10MB)' });
-
-    const arr = await r.arrayBuffer();
-    if (arr.byteLength > 10 * 1024 * 1024) return res.status(413).json({ error: 'Content too large (>10MB)' });
-
-    const buf = Buffer.from(arr);
+    // 10 MB hard cap, enforced while streaming — arrayBuffer() buffered the
+    // whole (possibly chunked/gzip-bomb) body before any length check ran.
+    let buf;
+    try {
+      buf = await readBodyCapped(r, 10 * 1024 * 1024);
+    } catch (e) {
+      if (/Content too large/.test(e.message)) return res.status(413).json({ error: 'Content too large (>10MB)' });
+      throw e;
+    }
     res.json({
       data_url: `data:${contentType};base64,${buf.toString('base64')}`,
       byte_size: buf.length,
@@ -3225,6 +3290,7 @@ app.post(`${BASE_PATH}/api/publish/oauth/:provider/init`, rbac.requirePermission
       'INSERT INTO oauth_states (state, workspace_id, user_id, platform, code_verifier, created_at) VALUES (?, ?, ?, ?, ?, ?)',
       [state, req.workspace.id, req.user.id, provider, codeVerifier || null, new Date().toISOString()]
     );
+    setOAuthBindingCookie(res, state, req);
     res.json({ authorize_url: url, state, redirect_uri: redirect });
   } catch (e) {
     res.status(500).json({ error: safeError(e) });
@@ -3241,6 +3307,9 @@ app.get(`${BASE_PATH}/api/publish/oauth/:provider/callback`, async (req, res) =>
       return res.status(400).send(`<html><body><h2>OAuth error</h2><p>${escapeHtml(error)}</p><p><a href="/workspace/settings">Back</a></p></body></html>`);
     }
     if (!code || !state) return res.status(400).send('missing code/state');
+    // The callback must arrive in the browser that started the flow, or an
+    // attacker can link their platform account into a victim's workspace.
+    if (!verifyOAuthBinding(req, state)) return res.status(400).send('state mismatch or expired');
 
     // TTL enforced in the lookup itself: an expired state is indistinguishable
     // from an unknown one, so the response can't be used to probe which states
@@ -3286,6 +3355,7 @@ app.get(`${BASE_PATH}/api/publish/oauth/:provider/callback`, async (req, res) =>
     }
 
     await exec('DELETE FROM oauth_states WHERE state = ?', [state]);
+    clearOAuthBindingCookie(res, state, req);
 
     // Small HTML page that closes the popup / shows success
     res.send(`<!DOCTYPE html><html><head><title>Connected</title><style>body{font-family:sans-serif;background:#0a0a0f;color:#f0f0f5;padding:48px;text-align:center}</style></head><body><h1>✅ Connected to ${escapeHtml(provider)}</h1><p>as ${escapeHtml(tokenInfo.account_name || '(account)')}<p>You can close this window.</p><script>setTimeout(() => window.close(), 1500);</script></body></html>`);
@@ -3407,7 +3477,7 @@ app.get(`${BASE_PATH}/api/scheduled-publishes`, rbac.requirePermission('content.
     const params = [req.workspace.id];
     if (status) { sql += ' AND status = ?'; params.push(status); }
     sql += ' ORDER BY scheduled_at DESC LIMIT ?';
-    params.push(Math.max(1, Math.min(parseInt(limit) || 100, 500)));
+    params.push(clampLimit(limit, 100, 500));
     const result = await s.query(sql, params);
     const items = (result.rows || []).map(r => ({
       ...r,
@@ -3488,7 +3558,7 @@ app.get(`${BASE_PATH}/api/analytics/presets`, rbac.requirePermission('data.read'
   try {
     const s = scoped(req.workspace.id);
     const presets = await s.query(
-      'SELECT id, name, type, agent_id, use_count, created_at FROM prompt_presets WHERE workspace_id = ? ORDER BY use_count DESC, created_at DESC',
+      'SELECT id, name, type, agent_id, use_count, created_at FROM prompt_presets WHERE workspace_id = ? ORDER BY use_count DESC, created_at DESC LIMIT 500',
       [req.workspace.id]
     );
     res.json({ presets: presets.rows || [] });
@@ -3593,7 +3663,7 @@ app.get(`${BASE_PATH}/api/prompt-presets`, rbac.requirePermission('content.read'
     if (type) { sql += ' AND type = ?'; params.push(type); }
     if (agent_id) { sql += ' AND agent_id = ?'; params.push(agent_id); }
     sql += ' ORDER BY use_count DESC, created_at DESC LIMIT ?';
-    params.push(Math.max(1, Math.min(parseInt(limit) || 100, 500)));
+    params.push(clampLimit(limit, 100, 500));
     const result = await s.query(sql, params);
     const presets = (result.rows || []).map(p => ({ ...p, tags: p.tags ? JSON.parse(p.tags) : [] }));
     res.json({ presets });
@@ -3666,7 +3736,7 @@ app.get(`${BASE_PATH}/api/brand-voices`, rbac.requirePermission('content.read'),
   try {
     const s = scoped(req.workspace.id);
     const result = await s.query(
-      'SELECT id, workspace_id, name, description, tone_words, do_examples, dont_examples, style_guide, is_default, created_at FROM brand_voices WHERE workspace_id = ? ORDER BY is_default DESC, created_at DESC',
+      'SELECT id, workspace_id, name, description, tone_words, do_examples, dont_examples, style_guide, is_default, created_at FROM brand_voices WHERE workspace_id = ? ORDER BY is_default DESC, created_at DESC LIMIT 500',
       [req.workspace.id]
     );
     const voices = (result.rows || []).map(v => ({
@@ -3754,8 +3824,7 @@ app.get(`${BASE_PATH}/api/inbox-messages`, rbac.requirePermission('contact.read'
     for (const col of ['status', 'platform', 'priority', 'sentiment']) {
       if (req.query[col]) { clauses.push(`${col} = ?`); params.push(req.query[col]); }
     }
-    const limit = Math.min(parseInt(req.query.limit) || 50, 200);
-    const offset = parseInt(req.query.offset) || 0;
+    const { limit, offset } = parsePagination(req.query, { defaultLimit: 50, maxLimit: 200 });
     params.push(limit, offset);
     const result = await s.query(
       `SELECT id, platform, kind, external_id, thread_id, author_handle, author_name,
@@ -3828,12 +3897,12 @@ app.post(`${BASE_PATH}/api/inbox-messages/sync-apify`, rbac.requirePermission('d
     const harvest = platform === 'instagram'
       ? await commentHarvest.harvestInstagramComments({
         postUrls: urls,
-        limitPerPost: Math.min(parseInt(limit_per, 10) || 50, 200),
+        limitPerPost: clampLimit(limit_per, 50, 200),
         workspaceId: req.workspace.id,
       })
       : await commentHarvest.harvestTikTokComments({
         videoUrls: urls,
-        limitPerVideo: Math.min(parseInt(limit_per, 10) || 50, 200),
+        limitPerVideo: clampLimit(limit_per, 50, 200),
         workspaceId: req.workspace.id,
       });
 
@@ -3877,7 +3946,7 @@ app.get(`${BASE_PATH}/api/search`, rbac.requirePermission('data.read'), async (r
     if (!q) return res.json({ kols: [], contacts: [], campaigns: [] });
     const like = `%${q.replace(/[%_]/g, '\\$&')}%`;
     const ws = req.workspace.id;
-    const limit = Math.min(parseInt(req.query.limit) || 5, 20);
+    const { limit } = parsePagination(req.query, { defaultLimit: 5, maxLimit: 20 });
 
     const [kols, contacts, campaigns] = await Promise.all([
       query(
@@ -3923,7 +3992,7 @@ app.post(`${BASE_PATH}/api/reviews/harvest`, rbac.requirePermission('agent.run')
     const reviewHarvest = require('./review-harvest');
     const { source, app_id, country = 'us', limit = 200 } = req.body || {};
     if (!source || !app_id) return res.status(400).json({ error: 'source + app_id required' });
-    const cappedLimit = Math.min(parseInt(limit, 10) || 200, 500);
+    const cappedLimit = clampLimit(limit, 200, 500);
 
     let r;
     const opts = { appId: app_id, country, limit: cappedLimit, workspaceId: req.workspace.id };
@@ -4904,7 +4973,7 @@ app.get(`${BASE_PATH}/api/mailboxes`, rbac.requirePermission('data.read'), async
   try {
     const s = scoped(req.workspace.id);
     const result = await s.query(
-      'SELECT * FROM mailbox_accounts WHERE workspace_id = ? ORDER BY is_default DESC, created_at DESC',
+      'SELECT * FROM mailbox_accounts WHERE workspace_id = ? ORDER BY is_default DESC, created_at DESC LIMIT 500',
       [req.workspace.id]
     );
     res.json({
@@ -5118,11 +5187,12 @@ app.post(`${BASE_PATH}/api/mailboxes/oauth/gmail/init`, rbac.requirePermission('
     if (!gmailOAuth.isConfigured()) {
       return res.status(501).json({ error: 'Gmail OAuth not configured. Set GMAIL_OAUTH_CLIENT_ID + GMAIL_OAUTH_CLIENT_SECRET.' });
     }
-    const { url } = gmailOAuth.buildAuthorizeUrl({
+    const { url, state } = gmailOAuth.buildAuthorizeUrl({
       workspaceId: req.workspace.id,
       userId: req.user?.id,
       returnTo: req.body?.returnTo || '/',
     });
+    setOAuthBindingCookie(res, state, req);
     res.json({ url });
   } catch (e) { res.status(500).json({ error: safeError(e) }); }
 });
@@ -5135,6 +5205,7 @@ app.get(`${BASE_PATH}/api/mailboxes/oauth/gmail/callback`, async (req, res) => {
     const { code, state, error: gErr } = req.query;
     if (gErr) return res.status(400).send(`<script>window.close();</script>Gmail OAuth error: ${escapeHtml(gErr)}`);
     if (!code || !state) return res.status(400).send('Missing code or state');
+    if (!verifyOAuthBinding(req, state)) return res.status(400).send('Invalid or expired state');
 
     const entry = gmailOAuth.consumeState(state);
     if (!entry) return res.status(400).send('Invalid or expired state');
@@ -5174,6 +5245,7 @@ app.get(`${BASE_PATH}/api/mailboxes/oauth/gmail/callback`, async (req, res) => {
       );
     }
 
+    clearOAuthBindingCookie(res, state, req);
     res.type('html').send(`
       <!DOCTYPE html><html><head><meta charset="utf-8"><title>Gmail connected</title>
       <style>body{font-family:system-ui;background:#0f1114;color:#eee;text-align:center;padding:60px 20px}</style></head>
@@ -5329,6 +5401,9 @@ app.get(`${BASE_PATH}/api/kol-database`, rbac.requirePermission('kol.read'), asy
     else if (sort === 'score') sql += ' ORDER BY ai_score DESC';
     else if (sort === 'engagement') sql += ' ORDER BY engagement_rate DESC';
     else sql += ' ORDER BY created_at DESC';
+    const { limit, offset } = parsePagination(req.query, { defaultLimit: 500, maxLimit: 1000 });
+    sql += ' LIMIT ? OFFSET ?';
+    params.push(limit, offset);
     const result = await s.query(sql, params);
     const kols = result.rows;
     kols.forEach(k => k.tags = JSON.parse(k.tags || '[]'));
@@ -6419,9 +6494,10 @@ app.post(`${BASE_PATH}/api/discovery/start`, rbac.requirePermission('discovery.s
 // List discovery jobs — scoped to caller's workspace.
 app.get(`${BASE_PATH}/api/discovery/jobs`, rbac.requirePermission('discovery.read'), async (req, res) => {
   try {
+    const { limit, offset } = parsePagination(req.query, { defaultLimit: 100, maxLimit: 500 });
     const result = await query(
-      'SELECT * FROM discovery_jobs WHERE workspace_id = ? ORDER BY created_at DESC',
-      [req.workspace.id]
+      'SELECT * FROM discovery_jobs WHERE workspace_id = ? ORDER BY created_at DESC LIMIT ? OFFSET ?',
+      [req.workspace.id, limit, offset]
     );
     const jobs = result.rows;
     jobs.forEach(j => { j.search_criteria = JSON.parse(j.search_criteria || '{}'); });
@@ -6521,9 +6597,10 @@ app.get(`${BASE_PATH}/api/discovery/jobs/:id`, rbac.requirePermission('discovery
     if (!job) return res.status(404).json({ error: 'Job not found' });
     job.search_criteria = JSON.parse(job.search_criteria || '{}');
 
+    const { limit, offset } = parsePagination(req.query, { defaultLimit: 500, maxLimit: 1000 });
     const resultsResult = await query(
-      'SELECT * FROM discovery_results WHERE job_id=? ORDER BY relevance_score DESC, subscribers DESC',
-      [job.id]
+      'SELECT * FROM discovery_results WHERE job_id=? ORDER BY relevance_score DESC, subscribers DESC LIMIT ? OFFSET ?',
+      [job.id, limit, offset]
     );
     res.json({ ...job, results: resultsResult.rows });
   } catch (e) {
@@ -6898,11 +6975,18 @@ app.get(`${BASE_PATH}/api/admin/sentry-debug`, authMiddleware, requirePlatformAd
 // SPA fallback / any other 404 handler. No-op when SENTRY_DSN is unset.
 sentry.setupExpressErrorHandler(app);
 
-// SPA fallback - use middleware approach for Express 5 compatibility
+// SPA fallback - use middleware approach for Express 5 compatibility.
+// req.path is the FULL pathname even when mounted at BASE_PATH, so the
+// old startsWith('/assets/') / startsWith('/api') checks never matched
+// under a base path (e.g. /CreatorX/assets/app.js) and missing assets /
+// unknown API routes were answered with index.html. Classify after
+// stripping the base path, and only fall back for GET/HEAD navigations.
 app.use(BASE_PATH, (req, res, next) => {
-  // Skip API routes
-  if (req.path.startsWith('/api')) return next();
-  if (req.path.startsWith('/assets/')) return res.status(404).send('missing asset'); res.sendFile(path.join(__dirname, '..', 'client', 'dist', 'index.html'));
+  const kind = classifySpaPath(req.path, BASE_PATH);
+  if (kind === 'api') return next();
+  if (kind === 'asset') return res.status(404).send('missing asset');
+  if (!['GET', 'HEAD'].includes(req.method)) return next();
+  res.sendFile(path.join(__dirname, '..', 'client', 'dist', 'index.html'));
 });
 
 // Unknown API routes and body-parse/CORS errors must answer JSON, not

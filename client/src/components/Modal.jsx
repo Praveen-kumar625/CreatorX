@@ -38,7 +38,12 @@ const FOCUSABLE_SELECTOR = [
 function focusableWithin(node) {
   if (!node) return [];
   return Array.from(node.querySelectorAll(FOCUSABLE_SELECTOR))
-    .filter(el => !el.hasAttribute('disabled') && el.getAttribute('aria-hidden') !== 'true');
+    .filter(el => !el.hasAttribute('disabled')
+      // Hidden/inert/aria-hidden subtrees are not tab stops; focusing one
+      // strands keyboard users on an invisible control.
+      && !el.closest('[hidden], [aria-hidden="true"], [inert]')
+      && el.style?.display !== 'none'
+      && el.style?.visibility !== 'hidden');
 }
 
 // Registry of open dialogs. Every instance listens on `document`, so
@@ -85,6 +90,9 @@ export function useModalBehavior({ onClose, initialFocusRef, closeOnEsc = true, 
       if (explicit && typeof explicit.focus === 'function') { explicit.focus(); return; }
       const node = containerRef.current;
       if (!node) return;
+      // A child with autoFocus (or code that already focused a field) has
+      // made the choice — don't steal focus to the first button (often ✕).
+      if (node.contains(document.activeElement) && document.activeElement !== node) return;
       const first = focusableWithin(node)[0];
       if (first) { first.focus(); return; }
       if (!node.hasAttribute('tabindex')) node.setAttribute('tabindex', '-1');
@@ -163,15 +171,15 @@ export default function Modal({
       onClick={closeOnBackdrop ? (e) => { if (e.target === e.currentTarget) onClose?.(); } : undefined}
     >
       <div
+        {...rest}
         ref={dialogRef}
         className={className}
         style={style}
-        role={role}
+        role={role === 'alertdialog' ? 'alertdialog' : 'dialog'}
         aria-modal="true"
         aria-label={label}
         aria-labelledby={labelledBy}
         aria-describedby={describedBy}
-        {...rest}
       >
         {children}
       </div>
@@ -215,6 +223,7 @@ export function Drawer({
       onClick={closeOnBackdrop ? (e) => { if (e.target === e.currentTarget) onClose?.(); } : undefined}
     >
       <div
+        {...rest}
         ref={dialogRef}
         className={className}
         role="dialog"
@@ -231,7 +240,6 @@ export function Drawer({
           flexDirection: 'column',
           ...style,
         }}
-        {...rest}
       >
         {children}
       </div>

@@ -44,6 +44,41 @@ async function readWithRetry(read, signal) {
 }
 
 /**
+ * A plan payload comes from an LLM via the server — never trust its shape.
+ * Returns a normalized plan, or null when it is unusable (steps not an
+ * array, plan not an object). Rendering assumed steps/dependsOn/gates were
+ * arrays and crashed the whole page on a malformed payload.
+ */
+function normalizePlan(plan) {
+  if (!plan || typeof plan !== 'object' || !Array.isArray(plan.steps)) return null;
+  return {
+    ...plan,
+    rationale: typeof plan.rationale === 'string' ? plan.rationale : '',
+    humanApprovalGates: Array.isArray(plan.humanApprovalGates)
+      ? plan.humanApprovalGates.filter(g => typeof g === 'string') : [],
+    steps: plan.steps
+      .filter(step => step && typeof step === 'object')
+      .map(step => ({
+        ...step,
+        agent: typeof step.agent === 'string' ? step.agent : 'unknown',
+        dependsOn: Array.isArray(step.dependsOn) ? step.dependsOn.filter(d => typeof d === 'string') : [],
+      })),
+  };
+}
+
+function normalizeInspected(full) {
+  if (!full || typeof full !== 'object') return full;
+  const plan = full.plan && typeof full.plan === 'object'
+    ? {
+        ...full.plan,
+        steps: Array.isArray(full.plan.steps) ? full.plan.steps.filter(x => x && typeof x === 'object') : [],
+        stepResults: Array.isArray(full.plan.stepResults) ? full.plan.stepResults : undefined,
+      }
+    : full.plan;
+  return { ...full, plan };
+}
+
+/**
  * Conductor UI — describe a goal in natural language, Claude produces a
  * structured plan (DAG of agent invocations), you approve, we execute.
  *
@@ -88,6 +123,8 @@ export default function ConductorPage() {
   // One EventSource at a time, ref-tracked so it is closed before reopening
   // and on unmount (PR #13 lifecycle discipline).
   const streamRef = useRef(null);
+  const planningRef = useRef(false);
+  const runningRef = useRef(false);
   const toast = useToast();
   const { t } = useI18n();
   const { selectedCampaignId, campaigns } = useCampaign();
@@ -184,17 +221,21 @@ export default function ConductorPage() {
     streamRef.current = es;
     for (const [type, handler] of Object.entries(events)) {
       es.addEventListener(type, (e) => {
+        // Only the currently-open stream may drive the UI. Events queued
+        // from a cancelled/superseded stream (close() does not retract
+        // already-dispatched events) must not adopt a plan or finish a run.
+        if (streamRef.current !== es) return;
         let payload = {};
         try { payload = (JSON.parse(e.data) || {}).data || {}; } catch { /* keep {} */ }
         handler(payload);
       });
     }
-    es.onerror = () => { closeStream(); onStreamError?.(); };
+    es.onerror = () => { if (streamRef.current !== es) return; closeStream(); onStreamError?.(); };
     // Silent-stream watchdog: an open stream with no events for 60s is
     // treated as dead and handed to the polling fallback.
     const armWatchdog = () => {
       if (watchdogRef.current) clearTimeout(watchdogRef.current);
-      watchdogRef.current = setTimeout(() => { closeStream(); onStreamError?.(); }, 60000);
+      watchdogRef.current = setTimeout(() => { if (streamRef.current !== es) return; closeStream(); onStreamError?.(); }, 60000);
     };
     armWatchdog();
     for (const type of Object.keys(events)) es.addEventListener(type, armWatchdog);
@@ -238,7 +279,7 @@ export default function ConductorPage() {
         controller.signal,
       );
       if (seq !== viewSeqRef.current) return;
-      setInspectedPlan(full);
+      setInspectedPlan(normalizeInspected(full));
     } catch (e) {
       if (seq !== viewSeqRef.current || e?.name === 'AbortError') return;
       setViewError(toastApiError(e, toast, t) || t('common.error_load_failed'));
@@ -260,14 +301,18 @@ export default function ConductorPage() {
   }
 
   function adoptPlan({ planId, plan, cost, estimate }) {
+    const normalized = normalizePlan(plan);
+    if (!normalized) { failPlan(t('common.error')); return; }
     closeStream();
-    setCurrentPlan({ planId, plan, cost, estimate });
+    planningRef.current = false;
+    setCurrentPlan({ planId, plan: normalized, cost, estimate });
     setIsPlanning(false);
     loadRecent();
   }
 
   function failPlan(message) {
     closeStream();
+    planningRef.current = false;
     const msg = message || t('common.error');
     setPlanError(msg);
     toast.error(msg);
@@ -276,7 +321,8 @@ export default function ConductorPage() {
   }
 
   async function handlePlan() {
-    if (!goal.trim()) return;
+    if (!goal.trim() || planningRef.current || runningRef.current) return;
+    planningRef.current = true;
     resetPlanUi();
     setIsPlanning(true);
     setBuildPhases([{ phase: 'contacting_server' }]);
@@ -292,6 +338,7 @@ export default function ConductorPage() {
       if (planGenRef.current !== gen) return;
       // Toast + keep the message for the inline error card next to the
       // button so a failed POST is never silent.
+      planningRef.current = false;
       setPlanError(toastApiError(e, toast, t) || t('common.error'));
       setIsPlanning(false);
       return;
@@ -320,19 +367,28 @@ export default function ConductorPage() {
   // Pre-SSE path: one blocking POST that returns the finished plan. Kept for
   // browsers without EventSource and as the recovery path when the stream dies.
   async function handlePlanBlocking() {
+    const gen = planGenRef.current;
     const controller = new AbortController();
     planAbortRef.current = controller;
     try {
       const r = await api.conductorPlan(goal.trim(), { signal: controller.signal });
-      setCurrentPlan(r);
+      if (planGenRef.current !== gen) return;
+      const normalized = normalizePlan(r?.plan);
+      if (!normalized) { failPlan(t('common.error')); return; }
+      planningRef.current = false;
+      setCurrentPlan({ ...r, plan: normalized });
       loadRecent();
     } catch (e) {
+      if (planGenRef.current !== gen) return;
       // AbortError surfaces when the user cancels; don't toast.
       if (e.name !== 'AbortError') {
         setPlanError(toastApiError(e, toast, t) || t('common.error'));
       }
     } finally {
-      setIsPlanning(false);
+      if (planGenRef.current === gen) {
+        planningRef.current = false;
+        setIsPlanning(false);
+      }
       planAbortRef.current = null;
     }
   }
@@ -362,6 +418,7 @@ export default function ConductorPage() {
         failures++;
         if (failures >= 3 || tries > 45) {
           stopPolling();
+          planningRef.current = false;
           setIsPlanning(false);
           setPlanError(toastApiError(e, toast, t) || t('common.error'));
         }
@@ -371,6 +428,7 @@ export default function ConductorPage() {
 
   function handleCancelPlan() {
     planGenRef.current++;
+    planningRef.current = false;
     if (planAbortRef.current) {
       planAbortRef.current.abort();
       planAbortRef.current = null;
@@ -401,6 +459,7 @@ export default function ConductorPage() {
   async function finishRun(planId, summary) {
     closeStream();
     stopPolling();
+    runningRef.current = false;
     setIsRunning(false);
     if (summary && summary.status === 'awaiting_step_approval') {
       setAwaitingGate(true);
@@ -417,14 +476,15 @@ export default function ConductorPage() {
     }
     try {
       const p = await api.getConductorPlan(planId);
-      setInspectedPlan(p);
+      setInspectedPlan(normalizeInspected(p));
     } catch (e) { /* the live step list already shows what happened */ }
     loadRecent();
   }
 
   const [awaitingGate, setAwaitingGate] = useState(false);
   async function handleApprove(approveGated = false) {
-    if (!currentPlan?.planId) return;
+    if (!currentPlan?.planId || runningRef.current) return;
+    runningRef.current = true;
     setAwaitingGate(false);
     const planId = currentPlan.planId;
     setIsRunning(true);
@@ -440,6 +500,7 @@ export default function ConductorPage() {
       toast.success(t('conductor.executing_bg'));
     } catch (e) {
       toastApiError(e, toast, t);
+      runningRef.current = false;
       setIsRunning(false);
       return;
     }
@@ -486,12 +547,13 @@ export default function ConductorPage() {
         const p = await api.getConductorPlan(planId);
         failures = 0;
         if (p.status === 'awaiting_step_approval') {
-          stopPolling(); setIsRunning(false); setAwaitingGate(true); setInspectedPlan(p); loadRecent(); return;
+          stopPolling(); setIsRunning(false); runningRef.current = false; setAwaitingGate(true); setInspectedPlan(normalizeInspected(p)); loadRecent(); return;
         }
         if (p.status === 'complete' || p.status === 'error' || tries > 60) {
           stopPolling();
           setIsRunning(false);
-          setInspectedPlan(p);
+          runningRef.current = false;
+          setInspectedPlan(normalizeInspected(p));
           const results = p.plan?.stepResults || [];
           if (p.status === 'error') {
             const bad = results.filter(r => r.status !== 'complete');
@@ -510,6 +572,7 @@ export default function ConductorPage() {
         failures++;
         if (failures >= 3 || tries > 60) {
           stopPolling();
+          runningRef.current = false;
           setIsRunning(false);
           toastApiError(e, toast, t);
           loadRecent();
@@ -552,7 +615,7 @@ export default function ConductorPage() {
       </div>
 
       <div className="card">
-        <label className="form-label">{t('conductor.goal')}</label>
+        <label className="form-label" htmlFor="conductor-goal">{t('conductor.goal')}</label>
 
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 10 }}>
           <span style={{ fontSize: 11, color: 'var(--text-muted)', alignSelf: 'center' }}>
@@ -573,6 +636,7 @@ export default function ConductorPage() {
         </div>
 
         <textarea
+          id="conductor-goal"
           className="form-textarea"
           placeholder={t('conductor.goal_placeholder')}
           value={goal}

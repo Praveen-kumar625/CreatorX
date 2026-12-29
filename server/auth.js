@@ -185,14 +185,20 @@ async function authMiddleware(req, res, next) {
   }
 }
 
-async function registerUser(email, password, name) {
+// `db` is an optional transaction handle ({queryOne, exec}) so callers
+// that must create the user atomically with other writes (invite
+// redemption, first-admin setup) can run the insert inside their
+// transaction instead of leaving an orphan account on partial failure.
+async function registerUser(email, password, name, db) {
+  const q1 = db?.queryOne || queryOne;
+  const ex = db?.exec || exec;
   email = String(email || '').trim().toLowerCase();
-  const existing = await queryOne('SELECT id FROM users WHERE LOWER(email) = ?', [email]);
+  const existing = await q1('SELECT id FROM users WHERE LOWER(email) = ?', [email]);
   if (existing) return { error: 'Email already registered' };
   const id = uuidv4();
   const passwordHash = hashPassword(password);
   const avatarUrl = `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(name)}`;
-  await exec('INSERT INTO users (id, email, password_hash, name, avatar_url) VALUES (?, ?, ?, ?, ?)', [id, email, passwordHash, name, avatarUrl]);
+  await ex('INSERT INTO users (id, email, password_hash, name, avatar_url) VALUES (?, ?, ?, ?, ?)', [id, email, passwordHash, name, avatarUrl]);
   return { id, email, name, avatar_url: avatarUrl };
 }
 

@@ -18,7 +18,7 @@
 
 const crypto = require('crypto');
 const fetch = require('./proxy-fetch');
-const { query, queryOne, exec } = require('./database');
+const { query, queryOne, exec, transaction } = require('./database');
 const { v4: uuidv4 } = require('uuid');
 const bcrypt = require('bcryptjs');
 
@@ -163,22 +163,28 @@ async function upsertUserFromGoogle(profile) {
   const id = uuidv4();
   const randomPassword = crypto.randomBytes(24).toString('hex');
   const hash = bcrypt.hashSync(randomPassword, 10);
-  await exec(
-    `INSERT INTO users (id, email, password_hash, name, avatar_url, google_sub, google_picture)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`,
-    [id, profile.email, hash, profile.name || profile.email, profile.picture || null, profile.sub, profile.picture || null]
-  );
-  // Consume the invitation exactly like /api/invitations/:token/accept: add
-  // the membership and stamp accepted_at so the single-use link can't be
-  // replayed (the accept flow would otherwise 409 EMAIL_EXISTS anyway).
-  await exec(
-    'INSERT INTO workspace_members (workspace_id, user_id, role, invited_by) VALUES (?, ?, ?, ?)',
-    [invite.workspace_id, id, invite.role, invite.invited_by || null]
-  );
-  await exec(
-    'UPDATE invitations SET accepted_at = CURRENT_TIMESTAMP, accepted_user_id = ? WHERE id = ?',
-    [id, invite.id]
-  );
+  // Create + join + consume the invitation in one transaction, claiming
+  // the invitation with an accepted_at IS NULL guard. Independent writes
+  // could orphan the new account (no workspace, invitation still live)
+  // or double-consume one invitation under concurrent callbacks.
+  await transaction(async (tx) => {
+    await tx.exec(
+      `INSERT INTO users (id, email, password_hash, name, avatar_url, google_sub, google_picture)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [id, profile.email, hash, profile.name || profile.email, profile.picture || null, profile.sub, profile.picture || null]
+    );
+    const claimed = await tx.exec(
+      'UPDATE invitations SET accepted_at = CURRENT_TIMESTAMP, accepted_user_id = ? WHERE id = ? AND accepted_at IS NULL',
+      [id, invite.id]
+    );
+    if (!claimed || claimed.rowCount !== 1) {
+      throw ssoError('Invitation already used', 'invite_used');
+    }
+    await tx.exec(
+      'INSERT INTO workspace_members (workspace_id, user_id, role, invited_by) VALUES (?, ?, ?, ?)',
+      [invite.workspace_id, id, invite.role, invite.invited_by || null]
+    );
+  });
   return id;
 }
 

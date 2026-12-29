@@ -107,6 +107,11 @@ function serverEnv(extra = {}) {
     OAUTH_CALLBACK_BASE: '',
     APP_BASE_URL: '',
     CORS_ORIGINS: '',
+    FEISHU_APP_ID: '',
+    FEISHU_APP_SECRET: '',
+    NOTIFY_SLACK_WEBHOOK_URL: '',
+    NOTIFY_FEISHU_WEBHOOK_URL: '',
+    NOTIFY_DISCORD_WEBHOOK_URL: '',
 
     ...extra,
   };

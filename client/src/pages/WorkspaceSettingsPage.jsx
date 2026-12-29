@@ -1,5 +1,5 @@
 /* Author: Praveen Kumar Jayswal */
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { api } from '../api/client';
 import { useWorkspace } from '../WorkspaceContext';
 import { useAuth } from '../AuthContext';
@@ -24,6 +24,9 @@ export default function WorkspaceSettingsPage() {
   const [inviteLinkModal, setInviteLinkModal] = useState(null);
   const [inviteForm, setInviteForm] = useState(null);
   const [inviteSubmitting, setInviteSubmitting] = useState(false);
+  const membersSeqRef = useRef(0);
+  const savingRef = useRef(false);
+  const inviteRef = useRef(false);
   const toast = useToast();
   const { confirm: confirmDialog } = useConfirm();
 
@@ -37,14 +40,17 @@ export default function WorkspaceSettingsPage() {
   }, [currentId]);
 
   async function loadMembers() {
+    const seq = ++membersSeqRef.current;
+    const wsId = currentId;
     setLoading(true);
     try {
-      const res = await api.listWorkspaceMembers(currentId);
-      setMembers(res.members || []);
+      const res = await api.listWorkspaceMembers(wsId);
+      if (seq !== membersSeqRef.current) return; // workspace switched mid-load
+      setMembers(Array.isArray(res.members) ? res.members : []);
     } catch (e) {
-      toast.error(e.message);
+      if (seq === membersSeqRef.current) toast.error(e.message);
     } finally {
-      setLoading(false);
+      if (seq === membersSeqRef.current) setLoading(false);
     }
   }
 
@@ -52,7 +58,8 @@ export default function WorkspaceSettingsPage() {
   const canAdmin = myRole === 'admin';
 
   async function handleSaveName() {
-    if (!name.trim() || name === currentWorkspace?.name) return;
+    if (!name.trim() || name === currentWorkspace?.name || savingRef.current) return;
+    savingRef.current = true;
     setSaving(true);
     try {
       await api.updateWorkspace(currentId, { name: name.trim() });
@@ -61,6 +68,7 @@ export default function WorkspaceSettingsPage() {
     } catch (e) {
       toast.error(e.message);
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   }
@@ -76,6 +84,8 @@ export default function WorkspaceSettingsPage() {
       toast.error(t('workspace.invite_email_required'));
       return;
     }
+    if (inviteRef.current) return;
+    inviteRef.current = true;
     setInviteSubmitting(true);
     try {
       const result = await api.inviteToWorkspace(currentId, { email, role });
@@ -98,6 +108,7 @@ export default function WorkspaceSettingsPage() {
     } catch (e) {
       toast.error(e.message);
     } finally {
+      inviteRef.current = false;
       setInviteSubmitting(false);
     }
   }
@@ -179,17 +190,50 @@ export default function WorkspaceSettingsPage() {
         </div>
       </div>
 
-      <div className="tabs">
-        <button className={`tab ${tab === 'general' ? 'active' : ''}`} onClick={() => setTab('general')}>{t('workspace.tab_general')}</button>
-        <button className={`tab ${tab === 'members' ? 'active' : ''}`} onClick={() => setTab('members')}>{t('workspace.tab_members', { count: members.length })}</button>
-        <button className={`tab ${tab === 'danger' ? 'active' : ''}`} onClick={() => setTab('danger')}>{t('workspace.tab_danger')}</button>
+      <div
+        className="tabs"
+        role="tablist"
+        aria-label={t('workspace.title')}
+        onKeyDown={(e) => {
+          const order = ['general', 'members', 'danger'];
+          const idx = order.indexOf(tab);
+          let next = null;
+          if (e.key === 'ArrowRight') next = order[(idx + 1) % order.length];
+          else if (e.key === 'ArrowLeft') next = order[(idx - 1 + order.length) % order.length];
+          else if (e.key === 'Home') next = order[0];
+          else if (e.key === 'End') next = order[order.length - 1];
+          if (next) {
+            e.preventDefault();
+            setTab(next);
+            document.getElementById(`workspace-tab-${next}`)?.focus();
+          }
+        }}
+      >
+        {[
+          ['general', t('workspace.tab_general')],
+          ['members', t('workspace.tab_members', { count: members.length })],
+          ['danger', t('workspace.tab_danger')],
+        ].map(([id, label]) => (
+          <button
+            key={id}
+            id={`workspace-tab-${id}`}
+            role="tab"
+            aria-selected={tab === id}
+            aria-controls={`workspace-panel-${id}`}
+            tabIndex={tab === id ? 0 : -1}
+            className={`tab ${tab === id ? 'active' : ''}`}
+            onClick={() => setTab(id)}
+          >{label}</button>
+        ))}
       </div>
 
       {tab === 'general' && (
-        <div className="card" style={{ maxWidth: 640 }}>
+        <div className="card" role="tabpanel" id="workspace-panel-general" aria-labelledby="workspace-tab-general" style={{ maxWidth: 640 }}>
           <h3 style={{ marginBottom: 16 }}>{t('workspace.name_title')}</h3>
           <div className="form-group">
+            <label className="form-label" htmlFor="workspace-name">{t('workspace.name_title')}</label>
             <input
+              id="workspace-name"
               className="form-input"
               value={name}
               onChange={e => setName(e.target.value)}
@@ -219,7 +263,7 @@ export default function WorkspaceSettingsPage() {
       )}
 
       {tab === 'members' && (
-        <div>
+        <div role="tabpanel" id="workspace-panel-members" aria-labelledby="workspace-tab-members">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
             <div></div>
             {canAdmin && <button className="btn btn-primary" onClick={handleInvite}>{t('workspace.invite_btn')}</button>}
@@ -241,7 +285,7 @@ export default function WorkspaceSettingsPage() {
                       <tr key={m.id}>
                         <td>
                           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                            <div className="kol-avatar"><img src={m.avatar_url || `https://api.dicebear.com/7.x/initials/svg?seed=${m.name}`} alt="" /></div>
+                            <div className="kol-avatar"><img src={m.avatar_url || `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(m.name || m.email || '')}`} alt="" /></div>
                             <div style={{ fontWeight: 600 }}>
                               {m.name}
                               {m.id === user?.id && <span style={{ fontSize: 11, color: 'var(--accent)', marginLeft: 6 }}>{t('workspace.you_tag')}</span>}
@@ -270,7 +314,7 @@ export default function WorkspaceSettingsPage() {
       )}
 
       {tab === 'danger' && (
-        <div className="card" style={{ maxWidth: 640, borderColor: 'var(--danger)', borderWidth: 1 }}>
+        <div className="card" role="tabpanel" id="workspace-panel-danger" aria-labelledby="workspace-tab-danger" style={{ maxWidth: 640, borderColor: 'var(--danger)', borderWidth: 1 }}>
           <h3 style={{ color: 'var(--danger)', marginBottom: 12 }}>{t('workspace.danger_title')}</h3>
           <p style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: 16, lineHeight: 1.5 }}>
             {t('workspace.danger_desc')}

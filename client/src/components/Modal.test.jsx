@@ -185,3 +185,38 @@ describe('Drawer', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('Modal — Omega focus repairs', () => {
+  it('does not steal focus from an autoFocus child', async () => {
+    render(
+      <Modal onClose={() => {}} label="x">
+        <button data-testid="close-first">Close</button>
+        <input data-testid="autofocused" autoFocus />
+      </Modal>
+    );
+    await flushOpenFocus();
+    expect(screen.getByTestId('autofocused')).toHaveFocus();
+  });
+
+  it('skips hidden focusables when choosing initial focus and trapping', async () => {
+    render(
+      <Modal onClose={() => {}} label="x">
+        <button data-testid="hidden-btn" hidden>Hidden</button>
+        <button data-testid="visible-btn">Visible</button>
+      </Modal>
+    );
+    await flushOpenFocus();
+    expect(screen.getByTestId('visible-btn')).toHaveFocus();
+  });
+
+  it('caller props cannot override dialog semantics', async () => {
+    render(
+      <Modal onClose={() => {}} label="Real name" role="presentation" aria-modal="false">
+        <button>ok</button>
+      </Modal>
+    );
+    await flushOpenFocus();
+    const dialog = screen.getByRole('dialog');
+    expect(dialog).toHaveAttribute('aria-modal', 'true');
+  });
+});

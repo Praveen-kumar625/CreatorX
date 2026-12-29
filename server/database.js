@@ -60,6 +60,13 @@ if (usePostgres) {
   // repo-root path, so nothing changes for local dev, Docker, or prod.
   db = new Database(process.env.SQLITE_DB_PATH || path.join(__dirname, '..', 'CreatorX.db'));
   db.pragma('journal_mode = WAL');
+  // Enforce declared foreign keys. SQLite defaults this OFF per
+  // connection; better-sqlite3's build happens to enable it, but relying
+  // on a driver compile-time default means a driver change silently
+  // turns every FK in the schema decorative (orphan sessions/members/
+  // kols). Postgres always enforces, so this also keeps the two
+  // backends behaving identically.
+  db.pragma('foreign_keys = ON');
   // WAL keeps readers from blocking writers, but two *writers* (the parallel
   // `node --test` workers all opening the same file) still collide. Without a
   // busy timeout better-sqlite3 throws SQLITE_BUSY immediately instead of

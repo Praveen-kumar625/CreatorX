@@ -9,7 +9,7 @@
  * omitted or null, the env-based provider is used.
  */
 
-const { isBlockedHost } = require('./web/web-fetch');
+const { isBlockedHost, resolvePublicAddresses } = require('./web/web-fetch');
 const SMTP_ALLOWED_PORTS = new Set([25, 465, 587, 2525]);
 // User-supplied SMTP hosts must not point at private/metadata ranges or
 // arbitrary ports (TCP scan / internal relay abuse). Env-configured hosts
@@ -19,6 +19,25 @@ function smtpGuardError(host, port, fromUser) {
   if (!SMTP_ALLOWED_PORTS.has(port)) return `SMTP port ${port} not allowed (use 25, 465, 587 or 2525)`;
   if (isBlockedHost(host)) return 'SMTP host points to a blocked/private range';
   return null;
+}
+
+/**
+ * Resolve a user-supplied SMTP hostname and pin the connection to a
+ * validated public address. The literal-host guard alone is defeated by
+ * DNS rebinding (smtp.evil.example -> 169.254.169.254); connecting to the
+ * resolved IP while keeping TLS servername = hostname closes the
+ * check/connect gap. Operator env hosts are trusted and unpinned.
+ * Returns nodemailer transport fields { host, tls? } or { error }.
+ */
+async function resolveSmtpTransportHost(host, fromUser, { lookupImpl } = {}) {
+  if (!fromUser) return { host };
+  try {
+    const addresses = await resolvePublicAddresses(host, { lookupImpl });
+    const pinned = addresses[0].address;
+    return { host: pinned, tls: { servername: host } };
+  } catch (e) {
+    return { error: `SMTP host does not resolve to a public address: ${e.message}` };
+  }
 }
 
 function escapeHtml(text) {
@@ -169,10 +188,13 @@ async function sendViaSMTP({ to, subject, body, fromName, cfg }) {
   if (!user || !pass) return { success: false, error: 'SMTP credentials missing on mailbox account' };
   const guardErr = smtpGuardError(host, port, !!creds.smtp_host);
   if (guardErr) return { success: false, error: guardErr };
+  const pinned = await resolveSmtpTransportHost(host, !!creds.smtp_host);
+  if (pinned.error) return { success: false, error: pinned.error };
 
   const nodemailer = require('nodemailer');
   const transport = nodemailer.createTransport({
-    host,
+    host: pinned.host,
+    ...(pinned.tls ? { tls: pinned.tls } : {}),
     port,
     secure: port === 465,
     auth: { user, pass },
@@ -233,8 +255,11 @@ async function verifyConnection(mailboxAccount) {
     const port = parseInt(creds.smtp_port || process.env.SMTP_PORT) || 587;
     const guardErr = smtpGuardError(creds.smtp_host || process.env.SMTP_HOST, port, !!creds.smtp_host);
     if (guardErr) return { configured: true, verified: false, error: guardErr, provider: 'smtp' };
+    const pinned = await resolveSmtpTransportHost(creds.smtp_host || process.env.SMTP_HOST, !!creds.smtp_host);
+    if (pinned.error) return { configured: true, verified: false, error: pinned.error, provider: 'smtp' };
     const transport = nodemailer.createTransport({
-      host: creds.smtp_host || process.env.SMTP_HOST,
+      host: pinned.host,
+      ...(pinned.tls ? { tls: pinned.tls } : {}),
       port,
       secure: port === 465,
       auth: {
@@ -250,4 +275,4 @@ async function verifyConnection(mailboxAccount) {
   }
 }
 
-module.exports = { isConfigured, sendEmail, verifyConnection, getProvider, resolveConfig, smtpGuardError };
+module.exports = { isConfigured, sendEmail, verifyConnection, getProvider, resolveConfig, smtpGuardError, resolveSmtpTransportHost };

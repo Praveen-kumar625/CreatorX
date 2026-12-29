@@ -20,9 +20,16 @@ sentry.init();
 (function rewritePathToHashRoute() {
   const { pathname, search, hash } = window.location;
   if (hash) return;
-  const path = pathname.replace(/\/+$/, '');
+  // Sub-path hosting: strip the baked Vite base ("/CreatorX/") before
+  // treating the rest as a route, and keep it in the rewritten URL —
+  // otherwise /CreatorX/campaigns became /#/CreatorX/campaigns (404).
+  const base = (import.meta.env.BASE_URL || '/').replace(/\/+$/, '');
+  let path = pathname.replace(/\/+$/, '');
+  if (base && (path === base || path.startsWith(`${base}/`))) {
+    path = path.slice(base.length);
+  }
   if (!path || path === '/index.html') return;
-  window.history.replaceState(null, '', `/#${path}${search}`);
+  window.history.replaceState(null, '', `${base}/#${path}${search}`);
 })();
 
 ReactDOM.createRoot(document.getElementById('root')).render(

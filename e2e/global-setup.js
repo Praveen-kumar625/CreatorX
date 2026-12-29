@@ -72,7 +72,7 @@ module.exports = async () => {
       cookies: session.setCookies.map((c) => {
         const [pair] = c.split(';');
         const i = pair.indexOf('=');
-        return { name: pair.slice(0, i), value: pair.slice(i + 1), domain: new URL(BASE_URL).hostname, path: '/', httpOnly: /HttpOnly/i.test(c), secure: /; Secure/i.test(c), sameSite: 'Lax' };
+        return { name: pair.slice(0, i), value: pair.slice(i + 1), domain: new URL(BASE_URL).hostname, path: '/', httpOnly: /HttpOnly/i.test(c), secure: /; Secure/i.test(c), sameSite: (/SameSite=(Strict|Lax|None)/i.exec(c)?.[1] || 'Lax') };
       }),
       origins: [{
         origin: BASE_URL,

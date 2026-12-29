@@ -13,7 +13,10 @@ let proxyAgent = null;
 if (PROXY_URL) {
   try {
     proxyAgent = new ProxyAgent(PROXY_URL);
-    console.log(`[proxy-fetch] Using proxy: ${PROXY_URL}`);
+    // Never log the raw URL: proxy URLs commonly embed credentials.
+    let proxyHost = 'configured';
+    try { proxyHost = new URL(PROXY_URL).host; } catch { /* keep generic */ }
+    console.log(`[proxy-fetch] Using proxy: ${proxyHost}`);
   } catch (e) {
     console.warn(`[proxy-fetch] Failed to create proxy agent: ${e.message}`);
   }

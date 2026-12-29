@@ -10,4 +10,4 @@ npm ci
 cd client && npm ci && npm run build && cd ..
 npm start
 ```
-Optional demo data: `npm run seed` (`server/seed-demo.js`). Docker: copy `.env.example` to `.env`, set a unique `POSTGRES_PASSWORD`, then `docker compose up --build` (`docker-compose.yml`).
+Optional demo data: `npm run seed` (`server/seed-demo.js`). Docker: copy `.env.example` to `.env`, set a unique `POSTGRES_PASSWORD` (required, no committed default), then `docker compose up --build` (`docker-compose.yml`) and open http://localhost:8080/CreatorX.

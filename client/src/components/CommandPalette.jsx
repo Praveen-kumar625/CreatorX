@@ -19,6 +19,7 @@ export default function CommandPalette() {
   const [searchHits, setSearchHits] = useState({ kols: [], contacts: [], campaigns: [] });
   const inputRef = useRef(null);
   const searchTimer = useRef(null);
+  const searchSeqRef = useRef(0);
 
   // Global hotkey listener.
   useEffect(() => {
@@ -93,16 +94,26 @@ export default function CommandPalette() {
   // Debounced cross-entity search. Only kicks in when the user has typed
   // something — otherwise the palette stays a pure nav menu.
   useEffect(() => {
-    if (!open) return;
+    // Every query/open change supersedes any in-flight search: a slow
+    // response for "ab" must never overwrite the hits for "abc".
+    const seq = ++searchSeqRef.current;
     if (searchTimer.current) clearTimeout(searchTimer.current);
+    if (!open) { setSearchHits({ kols: [], contacts: [], campaigns: [] }); return undefined; }
     const q = query.trim();
-    if (q.length < 2) { setSearchHits({ kols: [], contacts: [], campaigns: [] }); return; }
+    // Clear stale hits immediately so Enter can't pick a previous query's hit.
+    setSearchHits({ kols: [], contacts: [], campaigns: [] });
+    if (q.length < 2) return undefined;
     searchTimer.current = setTimeout(async () => {
       try {
         const r = await api.search(q);
-        setSearchHits({ kols: r.kols || [], contacts: r.contacts || [], campaigns: r.campaigns || [] });
+        if (seq !== searchSeqRef.current) return;
+        setSearchHits({
+          kols: Array.isArray(r.kols) ? r.kols : [],
+          contacts: Array.isArray(r.contacts) ? r.contacts : [],
+          campaigns: Array.isArray(r.campaigns) ? r.campaigns : [],
+        });
       } catch {
-        setSearchHits({ kols: [], contacts: [], campaigns: [] });
+        if (seq === searchSeqRef.current) setSearchHits({ kols: [], contacts: [], campaigns: [] });
       }
     }, 200);
     return () => { if (searchTimer.current) clearTimeout(searchTimer.current); };
@@ -149,6 +160,11 @@ export default function CommandPalette() {
     }
   }
 
+  // Keep the active index inside the (possibly just-shrunk) list.
+  useEffect(() => {
+    setActiveIdx(i => Math.max(0, Math.min(i, allItems.length - 1)));
+  }, [allItems.length]);
+
   function handleKeyDown(e) {
     if (e.key === 'ArrowDown') {
       e.preventDefault();
@@ -156,6 +172,12 @@ export default function CommandPalette() {
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
       setActiveIdx(i => Math.max(i - 1, 0));
+    } else if (e.key === 'Home') {
+      e.preventDefault();
+      setActiveIdx(0);
+    } else if (e.key === 'End') {
+      e.preventDefault();
+      setActiveIdx(Math.max(0, allItems.length - 1));
     } else if (e.key === 'Enter') {
       e.preventDefault();
       pick(allItems[activeIdx]);
@@ -176,13 +198,19 @@ export default function CommandPalette() {
           ref={inputRef}
           className="form-input"
           type="text"
+          role="combobox"
+          aria-expanded="true"
+          aria-controls="command-palette-listbox"
+          aria-activedescendant={allItems[activeIdx] ? `command-palette-option-${activeIdx}` : undefined}
+          aria-autocomplete="list"
+          aria-label={t('command.placeholder')}
           placeholder={t('command.placeholder')}
           value={query}
           onChange={e => setQuery(e.target.value)}
           onKeyDown={handleKeyDown}
           style={{ borderRadius: 0, borderTop: 'none', borderLeft: 'none', borderRight: 'none', fontSize: 15, padding: 14 }}
         />
-        <div style={{ maxHeight: '50vh', overflowY: 'auto' }}>
+        <div id="command-palette-listbox" role="listbox" aria-label={t('command.placeholder')} style={{ maxHeight: '50vh', overflowY: 'auto' }}>
           {allItems.length === 0 && (
             <div style={{ padding: 24, textAlign: 'center', color: 'var(--text-muted)', fontSize: 13 }}>
               {t('command.no_results')}
@@ -191,6 +219,10 @@ export default function CommandPalette() {
           {allItems.map((it, idx) => (
             <button
               key={it.id}
+              id={`command-palette-option-${idx}`}
+              role="option"
+              aria-selected={idx === activeIdx}
+              tabIndex={-1}
               onClick={() => pick(it)}
               onMouseEnter={() => setActiveIdx(idx)}
               style={{

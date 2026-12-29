@@ -17,7 +17,7 @@
 
 const crypto = require('crypto');
 const fetch = require('../proxy-fetch');
-const { assertSafeUrl } = require('../web/web-fetch');
+const { assertSafeUrl, safeFetchRaw } = require('../web/web-fetch');
 
 const CALLBACK_BASE = process.env.OAUTH_CALLBACK_BASE || 'https://CreatorXes.com';
 
@@ -751,8 +751,9 @@ async function publishGhost(creds, { text, title, tags }) {
 
   try { assertSafeUrl(siteUrl); } catch (e) { return { success: false, error: `Unsafe Ghost site_url: ${e.message}` }; }
   const endpoint = `${siteUrl}/ghost/api/admin/posts/?source=html`;
-  const res = await fetch(endpoint, {
-    method: 'POST', redirect: 'error',
+  // User-supplied site_url + admin JWT: DNS-pinned fetch, no redirect replay.
+  const { response: res } = await safeFetchRaw(endpoint, {
+    method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Ghost ${token}` },
     body: JSON.stringify({
       posts: [{
@@ -780,8 +781,9 @@ async function publishWordPress(creds, { text, title, tags }) {
   const basic = Buffer.from(`${creds.username}:${creds.application_password}`).toString('base64');
   try { assertSafeUrl(siteUrl); } catch (e) { return { success: false, error: `Unsafe WordPress site_url: ${e.message}` }; }
   const endpoint = `${siteUrl}/wp-json/wp/v2/posts`;
-  const res = await fetch(endpoint, {
-    method: 'POST', redirect: 'error',
+  // User-supplied site_url + application password: DNS-pinned fetch.
+  const { response: res } = await safeFetchRaw(endpoint, {
+    method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Basic ${basic}` },
     body: JSON.stringify({
       title: title || (text || '').split('\n')[0].slice(0, 100) || 'Untitled',

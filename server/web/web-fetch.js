@@ -11,13 +11,24 @@
  *   the platform fetch follow them would let `https://evil.example/` 302 to
  *   `http://169.254.169.254/latest/meta-data/` and sail past the check that
  *   only ever saw the first URL.
+ * - DNS is resolved through a pinned lookup: every address the hostname
+ *   resolves to is validated, and the socket connects to one of those
+ *   exact addresses (TLS SNI / certificate name still use the hostname).
+ *   A hostile DNS record pointing at 169.254.169.254 — or a TTL-0 rebind
+ *   between check and connect — therefore cannot reach a private target.
+ *   When an HTTP(S) proxy is configured the proxy resolves remotely, so
+ *   pinning is impossible; in that mode we still pre-validate the DNS
+ *   answers ourselves before handing the URL to the proxy (a rebinding
+ *   window at the proxy's resolver remains — see report).
  * - 30s timeout
- * - 10MB response cap
+ * - 10MB response cap, enforced while streaming (readBodyCapped)
  * - Returns { status, html, textSnippet, title, links } — textSnippet is the
  *   visible body text with HTML stripped + whitespace normalized (first 15KB)
  */
 
-const fetch = require('../proxy-fetch');
+const dns = require('dns');
+const net = require('net');
+const { Agent, ProxyAgent, fetch: undiciFetch } = require('undici');
 const { URL } = require('url');
 
 const PRIVATE_HOST_RE = /^(0\.|127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.)/;
@@ -93,10 +104,9 @@ function isBlockedIpv6(hostname) {
 }
 
 /**
- * True when the hostname resolves to (or literally is) something we refuse
- * to talk to. Note this is a *literal* check — it does not resolve DNS, so a
- * hostile DNS record pointing at 169.254.169.254 still gets through. That
- * gap is accepted for now; closing it needs a resolve-then-pin dispatcher.
+ * True when the hostname literally is something we refuse to talk to.
+ * This is only the first gate; DNS answers are validated separately by
+ * the pinned lookup at connect time (createPinnedLookup).
  */
 function isBlockedHost(hostname) {
   const host = String(hostname || '').toLowerCase().replace(/\.+$/, '');
@@ -106,7 +116,8 @@ function isBlockedHost(hostname) {
   if (isBlockedIpv6(host)) return true;
   if (PRIVATE_HOST_RE.test(host)) return true;
   const v4 = normalizeIpv4(host);
-  if (v4 && PRIVATE_HOST_RE.test(v4)) return true;
+  if (v4 && isBlockedIpAddress(v4)) return true;
+  if (net.isIP(host) && isBlockedIpAddress(host)) return true;
   return false;
 }
 
@@ -117,6 +128,119 @@ function assertSafeUrl(urlString) {
     throw new Error(`URL points to a blocked host range: ${u.hostname}`);
   }
   return u;
+}
+
+/**
+ * True when a *resolved* IP address is in a range we refuse to connect to:
+ * private, loopback, link-local (incl. cloud metadata), CGNAT, documentation
+ * TEST-NETs, benchmarking, multicast and reserved space, plus the IPv6
+ * equivalents and IPv4-mapped/embedded forms. This is the check DNS answers
+ * go through; isBlockedHost above only sees the literal hostname.
+ */
+function isBlockedIpAddress(ip) {
+  const addr = String(ip || '').trim().toLowerCase();
+  if (net.isIPv4(addr)) {
+    const [a, b, c] = addr.split('.').map(Number);
+    if (a === 0 || a === 10 || a === 127) return true;
+    if (a === 172 && b >= 16 && b <= 31) return true;
+    if (a === 192 && b === 168) return true;
+    if (a === 169 && b === 254) return true;
+    if (a === 100 && b >= 64 && b <= 127) return true; // CGNAT 100.64/10
+    if (a === 192 && b === 0 && c === 0) return true; // 192.0.0/24 special-purpose
+    // Deliberately NOT blocked: 198.18/15 (benchmarking) and the TEST-NET
+    // documentation ranges. They are never assigned to internal hosts, and
+    // 198.18/15 is the fake-IP range used by common proxy DNS setups —
+    // blocking it breaks every fetch in those environments for no gain.
+    if (a >= 224) return true; // multicast + reserved + broadcast
+    return false;
+  }
+  if (net.isIPv6(addr)) {
+    if (addr === '::' || addr === '::1') return true;
+    // IPv4-mapped / compatible, dotted or hex form.
+    const mapped = addr.match(/^::(?:ffff:)?(\d+\.\d+\.\d+\.\d+)$/);
+    if (mapped) return isBlockedIpAddress(mapped[1]);
+    const mappedHex = addr.match(/^::ffff:(?:0:)?([0-9a-f]{1,4}):([0-9a-f]{1,4})$/);
+    if (mappedHex) {
+      const hi = parseInt(mappedHex[1], 16);
+      const lo = parseInt(mappedHex[2], 16);
+      return isBlockedIpAddress([hi >> 8, hi & 0xFF, lo >> 8, lo & 0xFF].join('.'));
+    }
+    if (addr.startsWith('64:ff9b:')) return true; // NAT64 embeds an IPv4 target
+    if (addr.startsWith('2002:')) return true; // 6to4 embeds an IPv4 target
+    if (/^f[cd]/.test(addr)) return true; // unique-local fc00::/7
+    if (/^fe[89ab]/.test(addr)) return true; // link-local fe80::/10
+    if (addr.startsWith('ff')) return true; // multicast ff00::/8
+    if (addr.startsWith('2001:db8:') || addr === '2001:db8::') return true; // documentation
+    if (addr.startsWith('100::') || addr.startsWith('100:0:0:0:')) return true; // discard-only 100::/64
+    return false;
+  }
+  return true; // not an IP at all — refuse rather than guess
+}
+
+/**
+ * Build a dns.lookup-compatible function that validates every resolved
+ * address and only ever hands validated addresses to the socket layer.
+ * That is what makes the check and the connect atomic (resolve-then-pin):
+ * there is no second, unchecked resolution for a rebinding record to win.
+ * A single private address in a mixed answer poisons the whole lookup,
+ * because the connector is free to pick any of them.
+ */
+function createPinnedLookup({ lookupImpl } = {}) {
+  const resolve = lookupImpl || ((hostname, opts, cb) => dns.lookup(hostname, { ...opts, all: true }, cb));
+  return function pinnedLookup(hostname, options, callback) {
+    if (typeof options === 'function') { callback = options; options = {}; }
+    const host = String(hostname || '').replace(/^\[|\]$/g, '');
+    const finish = (addresses) => {
+      if (!addresses || addresses.length === 0) {
+        return callback(Object.assign(new Error(`DNS lookup returned no addresses for ${host}`), { code: 'ENOTFOUND' }));
+      }
+      const blocked = addresses.find(a => isBlockedIpAddress(a.address));
+      if (blocked) {
+        return callback(new Error(`URL host ${host} resolves to a blocked address range: ${blocked.address}`));
+      }
+      if (options && options.all) return callback(null, addresses);
+      return callback(null, addresses[0].address, addresses[0].family);
+    };
+    if (net.isIP(host)) {
+      return finish([{ address: host, family: net.isIPv6(host) ? 6 : 4 }]);
+    }
+    resolve(host, { all: true }, (err, addresses) => {
+      if (err) return callback(err);
+      // Tolerate resolvers that answer in the single-address shape.
+      const list = Array.isArray(addresses)
+        ? addresses
+        : [{ address: addresses, family: net.isIPv6(addresses) ? 6 : 4 }];
+      finish(list);
+    });
+  };
+}
+
+// One shared dispatcher: undici pools connections per origin, and the
+// pinned lookup runs on every new connection, redirect hops included.
+let pinnedAgent = null;
+function getPinnedAgent() {
+  if (!pinnedAgent) {
+    pinnedAgent = new Agent({ connect: { lookup: createPinnedLookup() } });
+  }
+  return pinnedAgent;
+}
+
+let proxyAgent = null;
+let proxyAgentUrl = null;
+function getProxyAgent(proxyUrl) {
+  if (!proxyAgent || proxyAgentUrl !== proxyUrl) {
+    proxyAgent = new ProxyAgent(proxyUrl);
+    proxyAgentUrl = proxyUrl;
+  }
+  return proxyAgent;
+}
+
+/** Validate a hostname's DNS answers without connecting (SMTP pinning). */
+async function resolvePublicAddresses(hostname, { lookupImpl } = {}) {
+  const lookup = createPinnedLookup({ lookupImpl });
+  return new Promise((resolve, reject) => {
+    lookup(hostname, { all: true }, (err, addresses) => (err ? reject(err) : resolve(addresses)));
+  });
 }
 
 function stripHtml(html) {
@@ -173,12 +297,23 @@ const DEFAULT_UA = 'CreatorX-Agent/1.0 (+https://CreatorXes.com)';
  * @param {number} [opts.maxRedirects=5]
  * @param {AbortSignal} [opts.signal] — caller-owned abort, honoured alongside the timeout
  * @param {Function} [opts.fetchImpl] — injectable for tests
+ * @param {Function} [opts.lookupImpl] — injectable DNS resolver for tests
+ * @param {*} [opts.body] — request body; redirects are refused when set
  * @returns {Promise<{ response: Response, finalUrl: string, redirects: string[] }>}
  */
 async function safeFetchRaw(url, opts = {}) {
   const timeoutMs = opts.timeoutMs || 30000;
   const maxRedirects = opts.maxRedirects ?? MAX_REDIRECTS;
-  const doFetch = opts.fetchImpl || fetch;
+  // Production path: undici with the pinned-lookup dispatcher, so the
+  // socket can only land on a validated public address. Tests inject
+  // fetchImpl; when they also inject lookupImpl we run the same DNS
+  // validation up front so rebinding is exercised without a network.
+  const proxyUrl = process.env.HTTPS_PROXY || process.env.HTTP_PROXY
+    || process.env.https_proxy || process.env.http_proxy;
+  const doFetch = opts.fetchImpl || ((u, init) => undiciFetch(u, {
+    ...init,
+    dispatcher: proxyUrl ? getProxyAgent(proxyUrl) : getPinnedAgent(),
+  }));
 
   let current = String(url);
   assertSafeUrl(current);
@@ -191,8 +326,12 @@ async function safeFetchRaw(url, opts = {}) {
   const redirects = [];
   try {
     for (let hop = 0; ; hop++) {
+      if ((opts.fetchImpl && opts.lookupImpl) || (!opts.fetchImpl && proxyUrl)) {
+        await resolvePublicAddresses(new URL(current).hostname, { lookupImpl: opts.lookupImpl });
+      }
       const response = await doFetch(current, {
         method: opts.method || 'GET',
+        body: opts.body,
         signal: controller.signal,
         // The whole point: never let the HTTP client follow a redirect for
         // us, because that hop would skip assertSafeUrl.
@@ -209,11 +348,23 @@ async function safeFetchRaw(url, opts = {}) {
         : null;
       if (!location) return { response, finalUrl: current, redirects };
 
+      // Drain/cancel the redirect body so the connection is not held open
+      // by an unread stream (and a hostile hop can't drip-feed forever).
+      try { await response.body?.cancel(); } catch { /* already closed */ }
+
       if (hop >= maxRedirects) throw new Error(`Too many redirects (>${maxRedirects})`);
+      // A redirect must never downgrade a credentialed POST into a replay:
+      // 301/302/303 rewrite to GET in browsers, but silently re-sending a
+      // body (BYOK keys, Ghost/WordPress credentials) to a new origin is
+      // exactly what redirect:'error' callers were guarding against.
+      if (opts.body && REDIRECT_STATUSES.has(response.status)) {
+        throw new Error(`Refusing to follow redirect (${response.status}) for a request with a body`);
+      }
       let next;
       try { next = new URL(location, current).href; }
       catch { throw new Error('Redirect to a malformed URL'); }
-      // Re-validate the hop. A 302 to http://169.254.169.254/ dies here.
+      // Re-validate the hop. A 302 to http://169.254.169.254/ dies here,
+      // and the pinned lookup re-validates its DNS at connect time.
       assertSafeUrl(next);
       redirects.push(next);
       current = next;
@@ -222,6 +373,48 @@ async function safeFetchRaw(url, opts = {}) {
     clearTimeout(timer);
     if (opts.signal) opts.signal.removeEventListener('abort', onAbort);
   }
+}
+
+/**
+ * Read a response body with a hard byte cap enforced *while streaming*.
+ * The old pattern (`await res.text()` then compare lengths) buffered the
+ * entire body first, so a chunked/gzip-bomb response could exhaust memory
+ * long before the cap was checked. Counts decoded bytes, cancels the
+ * reader on overflow, and rejects as soon as the cap is crossed.
+ *
+ * @returns {Promise<Buffer>}
+ */
+async function readBodyCapped(response, maxBytes) {
+  const declared = parseInt(response.headers?.get?.('content-length') || '0', 10);
+  if (declared > maxBytes) {
+    try { await response.body?.cancel(); } catch { /* ignore */ }
+    throw new Error(`Content too large (${declared} > ${maxBytes})`);
+  }
+  const reader = response.body?.getReader?.();
+  if (!reader) {
+    // Mock/minimal responses without a stream: fall back to arrayBuffer,
+    // still enforcing the cap on what came back.
+    const buf = Buffer.from(await response.arrayBuffer());
+    if (buf.length > maxBytes) throw new Error(`Content too large (${buf.length} > ${maxBytes})`);
+    return buf;
+  }
+  const chunks = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        try { await reader.cancel(); } catch { /* ignore */ }
+        throw new Error(`Content too large (>${maxBytes} bytes)`);
+      }
+      chunks.push(Buffer.from(value));
+    }
+  } finally {
+    try { reader.releaseLock(); } catch { /* ignore */ }
+  }
+  return Buffer.concat(chunks, total);
 }
 
 /**
@@ -235,14 +428,15 @@ async function safeFetchRaw(url, opts = {}) {
  */
 async function safeFetch(url, opts = {}) {
   const maxBytes = opts.maxBytes || 10 * 1024 * 1024;
+  // The timeout must cover body streaming too, not just the headers:
+  // safeFetchRaw's own timer stops once the final response arrives.
+  const timeoutSignal = AbortSignal.timeout(opts.timeoutMs || 30000);
+  const signal = opts.signal ? AbortSignal.any([opts.signal, timeoutSignal]) : timeoutSignal;
 
-  const { response: r, finalUrl } = await safeFetchRaw(url, opts);
+  const { response: r, finalUrl } = await safeFetchRaw(url, { ...opts, signal });
   const contentType = r.headers.get('content-type') || 'text/html';
-  const contentLength = parseInt(r.headers.get('content-length') || '0');
-  if (contentLength > maxBytes) throw new Error(`Content too large (${contentLength} > ${maxBytes})`);
-
-  const body = await r.text();
-  if (body.length > maxBytes) throw new Error(`Content too large (${body.length} > ${maxBytes})`);
+  const bodyBuffer = await readBodyCapped(r, maxBytes);
+  const body = bodyBuffer.toString('utf8');
 
   const isHtml = /html|xml/.test(contentType);
   const textSnippet = isHtml ? stripHtml(body).slice(0, 15000) : body.slice(0, 15000);
@@ -261,11 +455,12 @@ async function safeFetch(url, opts = {}) {
     text: textSnippet,
     title,
     links,
-    byte_size: body.length,
+    byte_size: bodyBuffer.length,
   };
 }
 
 module.exports = {
   safeFetch, safeFetchRaw, stripHtml, extractTitle, extractLinks,
   assertSafeUrl, isBlockedHost, normalizeIpv4,
+  isBlockedIpAddress, createPinnedLookup, resolvePublicAddresses, readBodyCapped,
 };

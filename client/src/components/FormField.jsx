@@ -43,18 +43,27 @@ export default function FormField({
   // children passed (e.g. an input + button), only the first interactive
   // element gets the id; the rest are passed through as-is.
   const child = React.Children.only(children);
-  const describedBy = [error ? errorId : null, hint ? hintId : null].filter(Boolean).join(' ') || undefined;
+  // A child-supplied id wins for the control itself, so the label must point
+  // at that id — not the generated one nothing renders.
+  const controlId = child.props.id || inputId;
+  // Merge, never overwrite, a child's own aria-describedby.
+  const describedBy = [
+    child.props['aria-describedby'],
+    error ? errorId : null,
+    hint && !error ? hintId : null,
+  ].filter(Boolean).join(' ') || undefined;
   const enhancedChild = React.cloneElement(child, {
-    id: child.props.id || inputId,
+    id: controlId,
     'aria-describedby': describedBy,
-    'aria-invalid': error ? true : undefined,
-    'aria-required': required ? true : undefined,
+    'aria-invalid': error ? true : child.props['aria-invalid'],
+    'aria-required': required ? true : child.props['aria-required'],
+    required: required ? true : child.props.required,
   });
 
   return (
     <div className={`form-group ${className || ''}`} style={style}>
       {label && (
-        <label className="form-label" htmlFor={inputId}>
+        <label className="form-label" htmlFor={controlId}>
           {label}
           {required && <span aria-hidden="true" style={{ color: 'var(--danger)', marginLeft: 4 }}>*</span>}
         </label>

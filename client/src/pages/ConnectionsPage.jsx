@@ -8,6 +8,7 @@ import Modal from '../components/Modal';
 import FormField from '../components/FormField';
 import ErrorCard from '../components/ErrorCard';
 import ByokCard from '../components/ByokCard';
+import { isSafeHttpUrl } from '../utils/safeUrl';
 
 /**
  * Platform connections + scheduled publishes overview.
@@ -31,11 +32,22 @@ export default function ConnectionsPage() {
   const connectPollRef = useRef(null);
   const gmailTimerRef = useRef(null);
   const gmailMsgHandlerRef = useRef(null);
+  const loadSeqRef = useRef(0);
+  const busyRef = useRef(new Set());
+  // Synchronous duplicate guard: state flags (apiKeySaving etc.) only take
+  // effect after a re-render, so a fast double submit slipped through.
+  function claimBusy(key) {
+    if (busyRef.current.has(key)) return false;
+    busyRef.current.add(key);
+    return true;
+  }
+  function releaseBusy(key) { busyRef.current.delete(key); }
 
   useEffect(() => {
     loadAll();
     const iv = setInterval(loadAll, 15_000);
     return () => {
+      loadSeqRef.current++;
       clearInterval(iv);
       // OAuth connect poll + Gmail fallback timer/listener must not outlive
       // the page — they call loadAll/setState.
@@ -48,6 +60,9 @@ export default function ConnectionsPage() {
   // Returns the freshly fetched platforms list (or null on failure) so
   // pollers can inspect current data instead of a stale state closure.
   async function loadAll() {
+    // Sequence guard: the 15s refresh, OAuth poller and post-action reloads
+    // overlap; a slower earlier load must not overwrite a newer one.
+    const seq = ++loadSeqRef.current;
     try {
       const [p, s, m, g] = await Promise.all([
         api.listPublishPlatforms(),
@@ -55,15 +70,18 @@ export default function ConnectionsPage() {
         api.listMailboxes().catch(() => ({ items: [], envFallback: null })),
         api.getGmailOAuthStatus().catch(() => ({ configured: false })),
       ]);
-      setPlatforms(p.platforms || []);
-      setSchedules(s.items || []);
-      setMailboxes(m.items || []);
+      if (seq !== loadSeqRef.current) return null;
+      const platformList = Array.isArray(p.platforms) ? p.platforms : [];
+      setPlatforms(platformList);
+      setSchedules(Array.isArray(s.items) ? s.items : []);
+      setMailboxes(Array.isArray(m.items) ? m.items : []);
       setEnvFallback(m.envFallback || null);
       setGmailConfigured(!!g.configured);
       setLoadError(null);
       setLoading(false);
-      return p.platforms || [];
+      return platformList;
     } catch (e) {
+      if (seq !== loadSeqRef.current) return null;
       // Don't let a failed load masquerade as "nothing connected yet".
       setLoadError(e);
       setLoading(false);
@@ -72,8 +90,10 @@ export default function ConnectionsPage() {
   }
 
   async function handleConnectGmail() {
+    if (!claimBusy('gmail-connect')) return;
     try {
       const r = await api.initGmailOAuth();
+      if (!isSafeHttpUrl(r.url)) throw new Error(t('common.error'));
       window.open(r.url, 'gmail-oauth', 'width=520,height=700');
       // Listen for the callback postMessage so we can reload without the
       // user having to do anything.
@@ -97,10 +117,11 @@ export default function ConnectionsPage() {
         gmailTimerRef.current = null;
         loadAll();
       }, 45_000);
-    } catch (e) { toast.error(e.message); }
+    } catch (e) { toast.error(e.message); } finally { releaseBusy('gmail-connect'); }
   }
 
   async function handleSaveMailbox(form) {
+    if (!claimBusy('mailbox-save')) return;
     try {
       if (form.id && form.id !== 'new') {
         await api.updateMailbox(form.id, form);
@@ -110,7 +131,7 @@ export default function ConnectionsPage() {
       toast.success(t('connections.mailbox_saved'));
       setMailboxEditor(null);
       loadAll();
-    } catch (e) { toast.error(e.message); }
+    } catch (e) { toast.error(e.message); } finally { releaseBusy('mailbox-save'); }
   }
   async function handleDeleteMailbox(id) {
     const ok = await confirmDialog(t('connections.mailbox_confirm_delete'), { title: t('connections.mailbox_delete_title'), danger: true });
@@ -147,8 +168,10 @@ export default function ConnectionsPage() {
       setApiKeyModal(p);
       return;
     }
+    if (!claimBusy(`connect:${platform}`)) return;
     try {
       const r = await api.initOAuth(platform);
+      if (!isSafeHttpUrl(r.authorize_url)) throw new Error(t('common.error'));
       window.open(r.authorize_url, '_blank', 'width=640,height=720');
       toast.info(t('connections.oauth_info'));
       let tries = 0;
@@ -166,7 +189,7 @@ export default function ConnectionsPage() {
       }, 2000);
     } catch (e) {
       toast.error(e.message);
-    }
+    } finally { releaseBusy(`connect:${platform}`); }
   }
 
   async function handleDisconnect(platform) {
@@ -203,7 +226,7 @@ export default function ConnectionsPage() {
   }
 
   async function handleApiKeySubmit() {
-    if (!apiKeyModal) return;
+    if (!apiKeyModal || !claimBusy('api-key-submit')) return;
     const errors = {};
     const fields = {};
     for (const f of apiKeyModal.fields) {
@@ -213,7 +236,7 @@ export default function ConnectionsPage() {
     }
     setApiKeyErrors(errors);
     const firstError = Object.values(errors)[0];
-    if (firstError) { toast.error(firstError); return; }
+    if (firstError) { releaseBusy('api-key-submit'); toast.error(firstError); return; }
     setApiKeySaving(true);
     try {
       const ws = window.__CreatorX_workspace_id;
@@ -230,6 +253,7 @@ export default function ConnectionsPage() {
     } catch (e) {
       toast.error(e.message);
     }
+    releaseBusy('api-key-submit');
     setApiKeySaving(false);
   }
 
@@ -307,7 +331,7 @@ export default function ConnectionsPage() {
                   <span className={`badge ${mb.status === 'active' ? 'badge-green' : 'badge-red'}`}>{mb.status}</span>
                 </div>
                 <div style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 8 }}>
-                  {mb.provider.toUpperCase()} · {mb.from_name || t('connections.mailbox_no_name')}
+                  {(mb.provider || 'mailbox').toUpperCase()} · {mb.from_name || t('connections.mailbox_no_name')}
                 </div>
                 {mb.last_error && (
                   <div style={{ fontSize: 11, color: 'var(--danger)', marginBottom: 8 }}>{mb.last_error}</div>
@@ -408,9 +432,13 @@ export default function ConnectionsPage() {
                           <div style={{ marginTop: 6 }}>
                             {s.result.results.map(r => (
                               <div key={r.platform} style={{ marginBottom: 4 }}>
-                                <a href={r.intent_url} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--accent)', fontSize: 11 }}>
-                                  {r.platform} →
-                                </a>
+                                {isSafeHttpUrl(r.intent_url) ? (
+                                  <a href={r.intent_url} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--accent)', fontSize: 11 }}>
+                                    {r.platform} →
+                                  </a>
+                                ) : (
+                                  <span style={{ color: 'var(--text-muted)', fontSize: 11 }}>{r.platform}</span>
+                                )}
                               </div>
                             ))}
                           </div>
@@ -490,6 +518,13 @@ export default function ConnectionsPage() {
 }
 
 function DnsCheckModal({ result, onClose, t }) {
+  result = {
+    domain: result?.domain || '',
+    spf: result?.spf || {},
+    dmarc: result?.dmarc || {},
+    dkim: { found: result?.dkim?.found || {}, selectors_checked: result?.dkim?.selectors_checked || [] },
+    advice: Array.isArray(result?.advice) ? result.advice : [],
+  };
   const ok = result.spf.present && result.dmarc.present && Object.keys(result.dkim.found).length > 0;
   return (
     <Modal

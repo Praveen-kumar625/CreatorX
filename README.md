@@ -13,7 +13,7 @@
 
 <img src="https://img.shields.io/badge/BYOK-9%20AI%20providers-161B0D?style=flat-square&labelColor=EEF7C8" alt="Bring your own key, nine AI providers"/>
 <img src="https://img.shields.io/badge/ANALYTICS-%E2%82%B9%20Indian%20Rupees-161B0D?style=flat-square&labelColor=EEF7C8" alt="Analytics in Indian Rupees"/>
-<img src="https://img.shields.io/badge/TESTS-784%20server%20%C2%B7%20102%20client-161B0D?style=flat-square&labelColor=EEF7C8" alt="784 server and 102 client tests passing"/>
+<img src="https://img.shields.io/badge/TESTS-808%20server%20%C2%B7%20142%20client-161B0D?style=flat-square&labelColor=EEF7C8" alt="808 server and 142 client tests passing"/>
 <img src="https://img.shields.io/badge/RESPONSIVE-320px%20%E2%86%92%201920px-161B0D?style=flat-square&labelColor=EEF7C8" alt="Responsive from 320 to 1920 pixels"/>
 
 <sub>CREATOR DISCOVERY &nbsp;·&nbsp; CAMPAIGNS &nbsp;·&nbsp; PIPELINE &nbsp;·&nbsp; OUTREACH &nbsp;·&nbsp; ANALYTICS IN ₹</sub>
@@ -189,8 +189,9 @@ Optional demo data: `npm run seed`.
 Or with Docker:
 
 ```bash
-cp .env.example .env   # replace every placeholder; set a unique POSTGRES_PASSWORD
+cp .env.example .env   # set a unique POSTGRES_PASSWORD (required, no default)
 docker compose up --build
+# then open http://localhost:8080/CreatorX
 ```
 
 Configuration is read from environment variables; `.env.example` is the
@@ -206,7 +207,7 @@ the admin account.
 
 ## § 08 — Verification, entered plainly
 
-**Server 784/784 · Client 102/102 · Build passing · 28 routes × 12 viewports, zero overflow · Focus visible, reduced-motion honoured.**
+**Server 808/808 · Client 142/142 · Build passing · 28 routes × 12 viewports, zero overflow · Focus visible, reduced-motion honoured.**
 
 A build that merely starts proves nothing. These figures are from the test
 suites and browser sweeps run against this codebase — re-run them before any

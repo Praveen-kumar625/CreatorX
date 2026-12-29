@@ -7,7 +7,7 @@
  */
 
 const fetch = require('./proxy-fetch');
-const { safeFetchRaw } = require('./web/web-fetch');
+const { safeFetchRaw, readBodyCapped } = require('./web/web-fetch');
 const log = require('./logger');
 const { youtubeApiUrl } = require('./youtube-api');
 const YOUTUBE_API_KEY = process.env.YOUTUBE_API_KEY;
@@ -111,7 +111,7 @@ async function scrapeTikTokVideo(url) {
           'Accept': 'text/html',
         },
       });
-      const html = await pageRes.text();
+      const html = (await readBodyCapped(pageRes, 5 * 1024 * 1024)).toString('utf8');
 
       // Try to extract from __UNIVERSAL_DATA_FOR_REHYDRATION__ JSON
       const sigiMatch = html.match(/<script[^>]*id="__UNIVERSAL_DATA_FOR_REHYDRATION__"[^>]*>([\s\S]*?)<\/script>/);
@@ -163,7 +163,7 @@ async function scrapeInstagramContent(url) {
         'Accept-Language': 'en-US,en;q=0.9',
       },
     });
-    const html = await pageRes.text();
+    const html = (await readBodyCapped(pageRes, 5 * 1024 * 1024)).toString('utf8');
 
     // Try extracting from meta tags
     const viewsMatch = html.match(/\"video_view_count\":(\d+)/);

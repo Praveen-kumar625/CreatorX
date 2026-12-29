@@ -71,3 +71,34 @@ describe('FormField', () => {
     expect(screen.getByText('Custom')).toHaveAttribute('for', 'my-custom-id');
   });
 });
+
+describe('FormField — Omega a11y repairs', () => {
+  it('points the label at a child-supplied id, not the generated one', () => {
+    render(
+      <FormField label="Email">
+        <input data-testid="input" id="child-id" />
+      </FormField>
+    );
+    expect(screen.getByText('Email')).toHaveAttribute('for', 'child-id');
+  });
+
+  it('merges a child aria-describedby instead of overwriting it', () => {
+    render(
+      <FormField label="Email" hint="We never share it">
+        <input data-testid="input" aria-describedby="external-note" />
+      </FormField>
+    );
+    const describedBy = screen.getByTestId('input').getAttribute('aria-describedby');
+    expect(describedBy).toContain('external-note');
+    expect(describedBy.split(' ').length).toBeGreaterThan(1);
+  });
+
+  it('sets native required on the child when required', () => {
+    render(
+      <FormField label="Name" required>
+        <input data-testid="input" />
+      </FormField>
+    );
+    expect(screen.getByTestId('input')).toBeRequired();
+  });
+});

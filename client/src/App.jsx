@@ -93,6 +93,21 @@ function useNavItems(user) {
   return items;
 }
 
+// True only for the exact hash route (or its query/sub-path), so
+// "#/signup-malicious" cannot hijack the public signup flow via prefix.
+function isHashRoute(route) {
+  const hash = window.location.hash || '';
+  return hash === `#${route}` || hash.startsWith(`#${route}?`) || hash.startsWith(`#${route}/`);
+}
+
+// Platform-admin routes: hidden from nav for non-admins, but the route
+// itself must also refuse — a typed URL rendered the admin page shell.
+function AdminRoute({ children }) {
+  const { user } = useAuth();
+  if (user?.role !== 'admin') return <Navigate to="/" replace />;
+  return children;
+}
+
 function AppContent() {
   const { user, loading, logout, retryAttempt = 1, authError = null, retrySession, dismissSessionCheck } = useAuth();
   const [showUserMenu, setShowUserMenu] = useState(false);
@@ -113,7 +128,8 @@ function AppContent() {
         if (cancelled) return;
         const top = d.entries?.[0]?.date;
         if (!top) { setHasUnreadChangelog(false); return; }
-        const seen = localStorage.getItem('CreatorX_changelog_last_seen_v1');
+        let seen = null;
+        try { seen = localStorage.getItem('CreatorX_changelog_last_seen_v1'); } catch { /* private mode */ }
         setHasUnreadChangelog(seen !== top);
       })
       .catch(() => { });
@@ -179,7 +195,7 @@ function AppContent() {
   // the public invite-code signup; /accept-invite is the per-email invitation
   // flow. If the user is already logged in with a different email, both flows
   // return EMAIL_EXISTS and nudge them to log in instead.
-  if (window.location.hash.startsWith('#/accept-invite')) {
+  if (isHashRoute('/accept-invite')) {
     return (
       <Routes>
         <Route path="/accept-invite" element={<AcceptInvitePage />} />
@@ -187,7 +203,7 @@ function AppContent() {
       </Routes>
     );
   }
-  if (window.location.hash.startsWith('#/signup')) {
+  if (isHashRoute('/signup')) {
     return (
       <Routes>
         <Route path="/signup" element={<SignupWithCodePage />} />
@@ -198,7 +214,7 @@ function AppContent() {
   // Forgot + reset password are reachable regardless of session — we don't
   // want to hijack the reset link if the user happens to be logged into
   // another account in the same browser.
-  if (window.location.hash.startsWith('#/forgot-password')) {
+  if (isHashRoute('/forgot-password')) {
     return (
       <Routes>
         <Route path="/forgot-password" element={<ForgotPasswordPage />} />
@@ -206,7 +222,7 @@ function AppContent() {
       </Routes>
     );
   }
-  if (window.location.hash.startsWith('#/reset-password')) {
+  if (isHashRoute('/reset-password')) {
     return (
       <Routes>
         <Route path="/reset-password" element={<ResetPasswordPage />} />
@@ -280,7 +296,7 @@ function AppContent() {
               style={{ width: '100%', background: 'none', border: 0, font: 'inherit', color: 'inherit', textAlign: 'left' }}
             >
               <div className="sidebar-avatar">
-                <img src={user.avatar_url || `https://api.dicebear.com/7.x/initials/svg?seed=${user.name}`} alt="" />
+                <img src={user.avatar_url || `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(user.name || user.email || '')}`} alt="" />
               </div>
               <div className="sidebar-user-details">
                 <div className="sidebar-user-name">{user.name}</div>
@@ -372,8 +388,8 @@ function AppContent() {
                 <Route path="/reviews" element={<ReviewsPage />} />
                 <Route path="/changelog" element={<ChangelogPage />} />
                 <Route path="/users" element={<UsersPage />} />
-                <Route path="/invite-codes" element={<InviteCodesPage />} />
-                <Route path="/apify-runs" element={<ApifyRunsPage />} />
+                <Route path="/invite-codes" element={<AdminRoute><InviteCodesPage /></AdminRoute>} />
+                <Route path="/apify-runs" element={<AdminRoute><ApifyRunsPage /></AdminRoute>} />
                 <Route path="/workspace/settings" element={<WorkspaceSettingsPage />} />
                 <Route path="*" element={<NotFoundPage />} />
               </Routes>

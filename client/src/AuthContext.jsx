@@ -115,8 +115,11 @@ export function AuthProvider({ children }) {
   }, [checkSession, setUser]);
 
   const login = async (email, password) => {
+    // Claim a run id up front: a logout (or newer login) during the request
+    // supersedes this one, so a late response cannot resurrect a session.
+    const run = ++runRef.current;
     const result = await auth.login({ email, password });
-    runRef.current += 1;
+    if (run !== runRef.current) return result;
     setAuthError(null);
     setUser(result.user);
     setLoading(false);
@@ -125,8 +128,9 @@ export function AuthProvider({ children }) {
   };
 
   const register = async (name, email, password) => {
+    const run = ++runRef.current;
     const result = await auth.register({ name, email, password });
-    runRef.current += 1;
+    if (run !== runRef.current) return result;
     setAuthError(null);
     setUser(result.user);
     setLoading(false);
@@ -146,8 +150,10 @@ export function AuthProvider({ children }) {
   };
 
   const logout = async () => {
-    await auth.logout().catch(() => {});
+    // Invalidate in-flight login/session checks immediately, not after the
+    // network round-trip.
     runRef.current += 1;
+    await auth.logout().catch(() => {});
     setAuthError(null);
     setUser(null);
     setLoading(false);

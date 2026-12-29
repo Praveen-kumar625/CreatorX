@@ -23,6 +23,7 @@ export function WorkspaceProvider({ children }) {
     return id;
   });
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
   const currentIdRef = useRef(currentId);
   const refreshSeqRef = useRef(0);
 
@@ -45,8 +46,10 @@ export function WorkspaceProvider({ children }) {
   const refresh = useCallback(async () => {
     const seq = ++refreshSeqRef.current;
     try {
-      const { workspaces: list = [] } = await api.listWorkspaces();
+      const res = await api.listWorkspaces();
       if (seq !== refreshSeqRef.current) return; // a newer refresh/logout won
+      const list = Array.isArray(res?.workspaces) ? res.workspaces : [];
+      setError(null);
       setWorkspaces(list);
       // If current is invalid or unset, pick the first workspace.
       if (!list.find(w => w.id === currentIdRef.current)) {
@@ -54,6 +57,9 @@ export function WorkspaceProvider({ children }) {
       }
     } catch (e) {
       if (seq === refreshSeqRef.current) {
+        // Expose the failure: silently keeping a stale/empty list made a
+        // broken load indistinguishable from "no workspaces".
+        setError(e);
         console.warn('[workspace] failed to load workspaces:', e.message);
       }
     } finally {
@@ -74,6 +80,7 @@ export function WorkspaceProvider({ children }) {
     const reload = () => refresh();
     const clear = () => {
       refreshSeqRef.current++;
+      setError(null);
       setWorkspaces([]);
       setCurrentId(null);
       setLoading(false);
@@ -99,6 +106,7 @@ export function WorkspaceProvider({ children }) {
       currentId,
       currentWorkspace,
       loading,
+      error,
       switchWorkspace,
       refresh,
     }}>

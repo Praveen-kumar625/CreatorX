@@ -12,7 +12,7 @@
  */
 
 const fetch = require('./proxy-fetch');
-const { safeFetchRaw } = require('./web/web-fetch');
+const { safeFetchRaw, readBodyCapped } = require('./web/web-fetch');
 const { youtubeApiUrl } = require('./youtube-api');
 const apify = require('./apify-client');
 const apifyQuota = require('./apify-quota');
@@ -245,7 +245,7 @@ async function scrapeTikTok(profileUrl, username, opts = {}) {
       },
     });
 
-    const html = await res.text();
+    const html = (await readBodyCapped(res, 5 * 1024 * 1024)).toString('utf8');
 
     // Extract from meta tags and JSON-LD
     const ogImage = html.match(/<meta[^>]+property="og:image"[^>]+content="([^"]+)"/)?.[1];
@@ -550,7 +550,7 @@ async function scrapeLinktreeForEmail(url) {
         'Accept': 'text/html',
       },
     });
-    const html = await res.text();
+    const html = (await readBodyCapped(res, 5 * 1024 * 1024)).toString('utf8');
 
     // 1. Check for mailto: links
     const mailtoMatch = html.match(/mailto:([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})/i);
@@ -595,7 +595,7 @@ async function scrapeWebsiteForEmail(url) {
         'Accept': 'text/html',
       },
     });
-    const html = await res.text();
+    const html = (await readBodyCapped(res, 5 * 1024 * 1024)).toString('utf8');
 
     // Check for mailto: first (most reliable)
     const mailtoMatch = html.match(/mailto:([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})/i);

@@ -4,6 +4,9 @@
 
 ```bash
 npm test
-cd client && npm test && npm run build
+cd client && npm test && npm run build && cd ..
+npm run docs:check
+# e2e drives the built SPA and needs a browser download first:
+npm run test:e2e:install
 npm run test:e2e
 ```

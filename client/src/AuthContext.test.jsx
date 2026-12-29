@@ -92,3 +92,28 @@ describe('AuthProvider session check', () => {
     expect(screen.getByText('no-user')).toBeInTheDocument();
   });
 });
+
+describe('AuthProvider — Omega login/logout race', () => {
+  it('a login resolving after logout does not resurrect the session', async () => {
+    auth.me.mockRejectedValue(httpError(401, 'UNAUTHORIZED'));
+    let resolveLogin;
+    auth.login = vi.fn().mockReturnValue(new Promise(res => { resolveLogin = res; }));
+    auth.logout = vi.fn().mockResolvedValue({});
+    function RaceProbe() {
+      const { user, login, logout } = useAuth();
+      return (
+        <div>
+          <span>{user ? `user:${user.email}` : 'no-user'}</span>
+          <button type="button" onClick={() => login('a@b.c', 'pw')}>do-login</button>
+          <button type="button" onClick={() => logout()}>do-logout</button>
+        </div>
+      );
+    }
+    render(<AuthProvider><RaceProbe /></AuthProvider>);
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    await act(async () => { screen.getByText('do-login').click(); });
+    await act(async () => { screen.getByText('do-logout').click(); });
+    await act(async () => { resolveLogin({ user: { email: 'a@b.c' } }); });
+    expect(screen.getByText('no-user')).toBeInTheDocument();
+  });
+});

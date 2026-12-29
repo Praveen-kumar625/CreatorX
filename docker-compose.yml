@@ -1,6 +1,4 @@
 # Author: Praveen Kumar Jayswal
-version: '3.9'
-
 # One-command dev environment for CreatorX.
 #
 # Start:    docker compose up -d
@@ -35,7 +33,12 @@ services:
       retries: 10
 
   app:
-    build: .
+    build:
+      context: .
+      args:
+        # Must match BASE_PATH below: Vite bakes asset/API bases at build
+        # time, so a runtime-only BASE_PATH serves a blank page (404 assets).
+        BASE_PATH: /CreatorX
     restart: unless-stopped
     depends_on:
       postgres:
@@ -62,8 +65,36 @@ services:
       NOTIFY_SLACK_WEBHOOK_URL: ${NOTIFY_SLACK_WEBHOOK_URL:-}
       NOTIFY_FEISHU_WEBHOOK_URL: ${NOTIFY_FEISHU_WEBHOOK_URL:-}
       NOTIFY_DISCORD_WEBHOOK_URL: ${NOTIFY_DISCORD_WEBHOOK_URL:-}
+      # More .env.example pass-throughs (were silently dropped before,
+      # so e.g. a MAILBOX_ENCRYPTION_KEY or LLM key in .env never reached
+      # the container):
+      MAILBOX_ENCRYPTION_KEY: ${MAILBOX_ENCRYPTION_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      GOOGLE_AI_API_KEY: ${GOOGLE_AI_API_KEY:-}
+      ALLOW_PUBLIC_REGISTRATION: ${ALLOW_PUBLIC_REGISTRATION:-false}
+      CORS_ORIGINS: ${CORS_ORIGINS:-}
+      SCHEDULER_ENABLED: ${SCHEDULER_ENABLED:-}
+      SCRAPING_ENABLED: ${SCRAPING_ENABLED:-false}
+      GOOGLE_OAUTH_CLIENT_ID: ${GOOGLE_OAUTH_CLIENT_ID:-}
+      GOOGLE_OAUTH_CLIENT_SECRET: ${GOOGLE_OAUTH_CLIENT_SECRET:-}
+      OAUTH_CALLBACK_BASE: ${OAUTH_CALLBACK_BASE:-}
+      APP_BASE_URL: ${APP_BASE_URL:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+      SENTRY_DSN: ${SENTRY_DSN:-}
+      REDIS_URL: ${REDIS_URL:-}
+      TWITCH_CLIENT_ID: ${TWITCH_CLIENT_ID:-}
+      TWITCH_CLIENT_SECRET: ${TWITCH_CLIENT_SECRET:-}
+      MODASH_API_KEY: ${MODASH_API_KEY:-}
+      ELEVENLABS_API_KEY: ${ELEVENLABS_API_KEY:-}
     ports:
       - "127.0.0.1:8080:8080"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
 
 volumes:
   postgres_data:

@@ -38,3 +38,22 @@ describe('ToastProvider', () => {
     expect(screen.getByText('boom')).toBeInTheDocument();
   });
 });
+
+describe('ToastProvider — Omega keyboard/live repairs', () => {
+  it('offers a keyboard-focusable dismiss button per toast', async () => {
+    const user = (await import('@testing-library/user-event')).default.setup();
+    render(<ToastProvider><Trigger /></ToastProvider>);
+    fireEvent.click(screen.getByText('fire-success'));
+    const dismiss = screen.getByRole('button', { name: /dismiss/i });
+    dismiss.focus();
+    expect(dismiss).toHaveFocus();
+    await user.keyboard('{Enter}');
+    expect(screen.queryByText('saved ok')).toBeNull();
+  });
+
+  it('announces errors assertively (role=alert), not only politely', () => {
+    render(<ToastProvider><Trigger /></ToastProvider>);
+    fireEvent.click(screen.getByText('fire-error'));
+    expect(screen.getByRole('alert')).toHaveTextContent('boom');
+  });
+});

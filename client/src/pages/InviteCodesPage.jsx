@@ -6,6 +6,17 @@ import { useToast } from '../components/Toast';
 import { useConfirm } from '../components/ConfirmDialog';
 import { useI18n } from '../i18n';
 
+/**
+ * Signup link for an invite code. Sub-path hosting (BASE_PATH=/CreatorX)
+ * bakes the Vite base into the bundle as import.meta.env.BASE_URL
+ * ("/CreatorX/", "/" at root) — building from origin alone sent invitees
+ * to the root app, which does not exist under a sub-path deployment.
+ */
+export function buildSignupLink(code, origin = window.location.origin, baseUrl = import.meta.env.BASE_URL || '/') {
+  const base = `/${String(baseUrl || '/').replace(/^\/+|\/+$/g, '')}`.replace(/\/$/, '');
+  return `${origin}${base}/#/signup?code=${encodeURIComponent(code)}`;
+}
+
 // Admin-only page for creating + revoking generic invite codes that anyone
 // can use to register. Distinct from the per-email invitation flow on
 // /workspace/settings: codes here are sharable strings (e.g. "INFLX-7K3M9X")
@@ -103,7 +114,7 @@ export default function InviteCodesPage() {
   }
 
   function signupLink(code) {
-    return `${window.location.origin}/#/signup?code=${encodeURIComponent(code)}`;
+    return buildSignupLink(code);
   }
 
   function statusFor(c) {

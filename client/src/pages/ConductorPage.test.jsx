@@ -413,3 +413,41 @@ describe('ConductorPage — recent plans loading and View', () => {
     expect(screen.getByText('Newest response wins')).toBeInTheDocument();
   });
 });
+
+describe('ConductorPage — Omega generation/malformed repairs', () => {
+  it('ignores plan_built from a stream the user already cancelled', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    const es = await startPlanning(user);
+    await user.click(screen.getByRole('button', { name: /^Cancel$/i }));
+    await act(async () => {
+      es.emit('plan_built', { planId: 'plan-1', plan: PLAN, estimate: { totalUsdCents: 10 } });
+    });
+    expect(screen.queryByText('Proposed plan')).toBeNull();
+  });
+
+  it('does not crash on a malformed plan_built payload; surfaces an error', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    const es = await startPlanning(user);
+    await act(async () => {
+      es.emit('plan_built', { planId: 'plan-1', plan: { steps: 'not-an-array', rationale: 42 }, estimate: null });
+    });
+    expect(screen.queryByText('Proposed plan')).toBeNull();
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+  });
+
+  it('starts only one build on a double click while planning', async () => {
+    const user = userEvent.setup();
+    let resolveStart;
+    api.conductorPlanStart.mockReturnValue(new Promise(res => { resolveStart = res; }));
+    renderPage();
+    await user.type(screen.getByPlaceholderText(/Develop a content strategy/i), 'Launch the thing');
+    const btn = screen.getByRole('button', { name: /Build plan/i });
+    const { fireEvent } = await import('@testing-library/react');
+    fireEvent.click(btn);
+    fireEvent.click(btn);
+    expect(api.conductorPlanStart).toHaveBeenCalledTimes(1);
+    await act(async () => { resolveStart({ planId: 'plan-1' }); });
+  });
+});
