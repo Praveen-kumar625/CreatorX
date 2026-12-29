@@ -18,8 +18,11 @@ export function csrfHeaders(method = 'GET') {
     : { 'X-CSRF-Token': csrfToken() };
 }
 
+// Aegis: BYOK key rides only AI routes, not every API request.
+const BYOK_PATH = /^\/(llm|agents|conductor|translate|ads|content|discovery|pipeline)\b/;
+
 async function request(path, options = {}) {
-  const headers = { 'Content-Type': 'application/json', ...csrfHeaders(options.method || 'GET'), ...byokHeaders() };
+  const headers = { 'Content-Type': 'application/json', ...csrfHeaders(options.method || 'GET'), ...(BYOK_PATH.test(path) ? byokHeaders() : {}) };
 
   // Propagate current workspace context to the backend.
   // WorkspaceContext sets window.__CreatorX_workspace_id.

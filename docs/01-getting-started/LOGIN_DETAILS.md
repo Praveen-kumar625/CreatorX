@@ -20,7 +20,7 @@
 
 ## Access flow
 1. Fresh deployment with zero users → first account created becomes admin.
-2. After that, registration is **invite-only** (`ALLOW_PUBLIC_REGISTRATION=false`).
+2. Registration mode is controlled by `ALLOW_PUBLIC_REGISTRATION`. Production was switched to **public signup** on 29 Dec 2026 (`true`); new users get only their own workspace, never platform admin. Public mode has no email verification/CAPTCHA yet — monitor spam and platform-quota abuse, and set it back to `false` to return to invite-only.
 3. Admin creates invite codes at `/#/invite-codes` (choose role carefully — Admin grants workspace admin; default max uses 1) or per-email invites accepted at `/#/accept-invite`.
 4. Sessions use HttpOnly cookie + CSRF; bearer token remains for API clients (`server/auth.js`).
 

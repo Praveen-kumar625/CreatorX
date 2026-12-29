@@ -264,6 +264,23 @@ function safeError(e, fallback = 'Internal error') {
   return msg;
 }
 
+// Aegis: escape untrusted strings reflected into HTML (OAuth callbacks).
+function escapeHtml(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+// Aegis: normalize + validate auth email input. Public registration must
+// not create case-variant duplicates or accept non-string/oversized input.
+function normalizeEmailInput(email) {
+  if (typeof email !== 'string') return null;
+  const normalized = email.trim().toLowerCase();
+  if (normalized.length < 3 || normalized.length > 254) return null;
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized)) return null;
+  return normalized;
+}
+
 // Audit L-2: tiny middleware that gates a route on the global platform-admin
 // role (`users.role === 'admin'`). Distinct from RBAC.requirePermission which
 // reads workspace-level membership; "platform admin" is the system-wide
@@ -335,6 +352,7 @@ app.get(`${BASE_PATH}/api/auth/setup-status`, async (req, res) => {
 const COMMON_PASSWORDS = new Set(['password','password1','password123','12345678','123456789','qwerty123','letmein123','admin123','creatorx','iloveyou','football','sunshine','princess','welcome1','monkey123','dragon123']);
 function passwordError(password) {
   if (!password || password.length < 8) return 'Password must be at least 8 characters';
+  if (typeof password !== 'string' || password.length > 128) return 'Password must be at most 128 characters';
   if (COMMON_PASSWORDS.has(password.toLowerCase())) return 'That password is too common — choose a longer, unique one';
   return null;
 }
@@ -348,8 +366,10 @@ app.post(`${BASE_PATH}/api/auth/register`, authLimiter, async (req, res) => {
         code: 'REGISTRATION_DISABLED',
       });
     }
-    const { email, password, name } = req.body || {};
-    if (!email || !password) return res.status(400).json({ error: 'Email and password are required' });
+    const { password, name } = req.body || {};
+    const email = normalizeEmailInput(req.body?.email);
+    if (!email || !password) return res.status(400).json({ error: 'A valid email and password are required' });
+    if (name !== undefined && (typeof name !== 'string' || name.length > 120)) return res.status(400).json({ error: 'Name must be at most 120 characters' });
     { const pwErr = passwordError(password); if (pwErr) return res.status(400).json({ error: pwErr }); }
     const dup = await queryOne('SELECT id FROM users WHERE LOWER(email) = LOWER(?)', [email]);
     if (dup) return res.status(409).json({ error: 'An account with this email already exists — log in instead', code: 'EMAIL_EXISTS' });
@@ -553,7 +573,8 @@ app.get(`${BASE_PATH}/api/auth/google/callback`, async (req, res) => {
     const session = await createSession(userId);
     setSessionCookies(res, session.token, req);
     const returnTo = stateEntry.returnTo || '/';
-    const safeReturn = returnTo.startsWith('/') ? returnTo : '/';
+    // Reject protocol-relative (//evil) and backslash redirects.
+    const safeReturn = (typeof returnTo === 'string' && returnTo.startsWith('/') && !returnTo.startsWith('//') && !returnTo.includes('\\')) ? returnTo : '/';
     res.redirect(`${BASE_PATH}${safeReturn}`);
   } catch (e) {
     console.error('[google sso callback]', e);
@@ -1056,10 +1077,11 @@ app.get(`${BASE_PATH}/api/invite-codes/lookup/:code`, inviteLookupLimiter, async
 // Body: { code, email, password, name }
 app.post(`${BASE_PATH}/api/auth/register-with-code`, authLimiter, async (req, res) => {
   try {
-    const { code: rawCode, email, password, name } = req.body || {};
+    const { code: rawCode, password, name } = req.body || {};
+    const email = normalizeEmailInput(req.body?.email);
     const code = String(rawCode || '').trim().toUpperCase();
     if (!code) return res.status(400).json({ error: 'Invite code is required', code: 'CODE_REQUIRED' });
-    if (!email || !password || !name) return res.status(400).json({ error: 'email, password, and name are required' });
+    if (!email || !password || !name || typeof name !== 'string' || name.length > 120) return res.status(400).json({ error: 'valid email, password, and name (max 120 chars) are required' });
     { const pwErr = passwordError(password); if (pwErr) return res.status(400).json({ error: pwErr }); }
 
     // Re-validate the code under the same rules as /lookup, then atomically
@@ -1566,6 +1588,11 @@ app.put(`${BASE_PATH}/api/contacts/:id`, rbac.requirePermission('contact.update'
       contract_status, contract_url, content_status, content_url, content_due_date,
       payment_amount, payment_status, mailbox_account_id } = req.body;
     const s = scoped(req.workspace.id);
+    // Aegis: a contact may only reference a mailbox in its own workspace.
+    if (mailbox_account_id) {
+      const mb = await queryOne('SELECT id FROM mailbox_accounts WHERE id = ? AND workspace_id = ?', [mailbox_account_id, req.workspace.id]);
+      if (!mb) return res.status(400).json({ error: 'Mailbox not found in this workspace', code: 'MAILBOX_WORKSPACE_MISMATCH' });
+    }
     // mailbox_account_id: undefined = leave as-is, null = clear, id = set.
     // We use a three-value handling via sentinel because COALESCE can't
     // distinguish "unset" from "set to null".
@@ -3071,7 +3098,7 @@ app.get(`${BASE_PATH}/api/publish/oauth/:provider/callback`, async (req, res) =>
     const provider = req.params.provider;
     const { code, state, error } = req.query;
     if (error) {
-      return res.status(400).send(`<html><body><h2>OAuth error</h2><p>${error}</p><p><a href="/workspace/settings">Back</a></p></body></html>`);
+      return res.status(400).send(`<html><body><h2>OAuth error</h2><p>${escapeHtml(error)}</p><p><a href="/workspace/settings">Back</a></p></body></html>`);
     }
     if (!code || !state) return res.status(400).send('missing code/state');
 
@@ -3121,9 +3148,9 @@ app.get(`${BASE_PATH}/api/publish/oauth/:provider/callback`, async (req, res) =>
     await exec('DELETE FROM oauth_states WHERE state = ?', [state]);
 
     // Small HTML page that closes the popup / shows success
-    res.send(`<!DOCTYPE html><html><head><title>Connected</title><style>body{font-family:sans-serif;background:#0a0a0f;color:#f0f0f5;padding:48px;text-align:center}</style></head><body><h1>✅ Connected to ${provider}</h1><p>as ${tokenInfo.account_name || '(account)'}<p>You can close this window.</p><script>setTimeout(() => window.close(), 1500);</script></body></html>`);
+    res.send(`<!DOCTYPE html><html><head><title>Connected</title><style>body{font-family:sans-serif;background:#0a0a0f;color:#f0f0f5;padding:48px;text-align:center}</style></head><body><h1>✅ Connected to ${escapeHtml(provider)}</h1><p>as ${escapeHtml(tokenInfo.account_name || '(account)')}<p>You can close this window.</p><script>setTimeout(() => window.close(), 1500);</script></body></html>`);
   } catch (e) {
-    res.status(500).send(`<html><body><h2>OAuth callback failed</h2><pre>${String(e.message || e).slice(0, 500)}</pre></body></html>`);
+    res.status(500).send(`<html><body><h2>OAuth callback failed</h2><pre>${escapeHtml(String(e.message || e).slice(0, 500))}</pre></body></html>`);
   }
 });
 
@@ -3302,7 +3329,8 @@ app.delete(`${BASE_PATH}/api/scheduled-publishes/:id`, rbac.requirePermission('c
 });
 
 // Manual trigger for admin — processes all due pending items now
-app.post(`${BASE_PATH}/api/scheduled-publishes/tick`, authMiddleware, rbac.requirePermission('system.manage'), async (req, res) => {
+// Aegis: global tick crosses workspaces; workspace-admin is not enough.
+app.post(`${BASE_PATH}/api/scheduled-publishes/tick`, authMiddleware, requirePlatformAdmin, async (req, res) => {
   try {
     const result = await scheduledPublish.processDue({
       query, queryOne, exec, uuidv4, publishOauth, agentRuntime,
@@ -4917,7 +4945,7 @@ app.post(`${BASE_PATH}/api/mailboxes/oauth/gmail/init`, rbac.requirePermission('
 app.get(`${BASE_PATH}/api/mailboxes/oauth/gmail/callback`, async (req, res) => {
   try {
     const { code, state, error: gErr } = req.query;
-    if (gErr) return res.status(400).send(`<script>window.close();</script>Gmail OAuth error: ${gErr}`);
+    if (gErr) return res.status(400).send(`<script>window.close();</script>Gmail OAuth error: ${escapeHtml(gErr)}`);
     if (!code || !state) return res.status(400).send('Missing code or state');
 
     const entry = gmailOAuth.consumeState(state);
@@ -4962,14 +4990,14 @@ app.get(`${BASE_PATH}/api/mailboxes/oauth/gmail/callback`, async (req, res) => {
       <!DOCTYPE html><html><head><meta charset="utf-8"><title>Gmail connected</title>
       <style>body{font-family:system-ui;background:#0f1114;color:#eee;text-align:center;padding:60px 20px}</style></head>
       <body>
-        <h2>✅ Gmail connected as ${profile.email}</h2>
+        <h2>✅ Gmail connected as ${escapeHtml(profile.email)}</h2>
         <p>You can close this window and return to CreatorX.</p>
         <script>try { window.opener && window.opener.postMessage({ type:'gmail-oauth-complete' }, '*'); } catch(e){} setTimeout(()=>window.close(), 800);</script>
       </body></html>
     `);
   } catch (e) {
     console.error('[gmail-oauth callback]', e);
-    res.status(500).type('html').send(`<script>window.close();</script>Gmail OAuth error: ${String(e.message).slice(0, 200)}`);
+    res.status(500).type('html').send(`<script>window.close();</script>Gmail OAuth error: ${escapeHtml(String(e.message).slice(0, 200))}`);
   }
 });
 

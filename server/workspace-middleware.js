@@ -40,7 +40,10 @@ function resolveWorkspaceId(req) {
 async function findMembership(workspaceId, userId) {
   if (!workspaceId || !userId) return null;
   const row = await queryOne(
-    'SELECT role FROM workspace_members WHERE workspace_id = ? AND user_id = ?',
+    // Aegis: soft-deleted workspaces must stop resolving immediately.
+    `SELECT wm.role FROM workspace_members wm
+     JOIN workspaces w ON w.id = wm.workspace_id AND w.deleted_at IS NULL
+     WHERE wm.workspace_id = ? AND wm.user_id = ?`,
     [workspaceId, userId]
   );
   return row || null;
@@ -130,9 +133,10 @@ function parseSettings(raw) {
  */
 async function getDefaultWorkspaceId(userId) {
   const row = await queryOne(
-    `SELECT workspace_id FROM workspace_members
-     WHERE user_id = ?
-     ORDER BY joined_at ASC LIMIT 1`,
+    `SELECT wm.workspace_id FROM workspace_members wm
+     JOIN workspaces w ON w.id = wm.workspace_id AND w.deleted_at IS NULL
+     WHERE wm.user_id = ?
+     ORDER BY wm.joined_at ASC LIMIT 1`,
     [userId]
   );
   return row?.workspace_id || null;

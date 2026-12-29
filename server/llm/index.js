@@ -182,14 +182,11 @@ function computeCostCents(model, inputTokens, outputTokens) {
   return Math.round((inputTokens * p.input + outputTokens * p.output) / 1_000_000);
 }
 
-function cacheKey(provider, model, messages, tools) {
-  // Cheap hash for prompt cache. Not cryptographic.
-  const raw = JSON.stringify({ provider, model, messages, tools });
-  let h = 0;
-  for (let i = 0; i < raw.length; i++) {
-    h = ((h << 5) - h + raw.charCodeAt(i)) | 0;
-  }
-  return `llm:${provider}:${model}:${h.toString(36)}`;
+function cacheKey(provider, model, messages, tools, system, maxTokens) {
+  // Aegis: full-request SHA-256 key. The old 32-bit hash omitted the
+  // system prompt, so different instructions could share a cached answer.
+  const raw = JSON.stringify({ provider, model, messages, tools, system, maxTokens });
+  return `llm:${provider}:${model}:${require('crypto').createHash('sha256').update(raw).digest('hex')}`;
 }
 
 async function retry(fn, { maxAttempts = 3, baseMs = 500 } = {}) {
@@ -458,9 +455,11 @@ async function complete({
 
   // Caching — skip when temperature > 0 and no explicit opt-in
   const shouldCache = cache && !currentByok() && (temperature === undefined || temperature === 0);
-  const cKey = shouldCache ? cacheKey(effectiveProvider, effectiveModel, messages, tools) : null;
+  const cKey = shouldCache ? cacheKey(effectiveProvider, effectiveModel, messages, tools, system, maxTokens) : null;
   if (cKey) {
-    const cached = defaultCache.get(cKey);
+    // Aegis: Redis cache get/set are async; a Promise is truthy and was
+    // being returned as a cache hit with no text.
+    const cached = await defaultCache.get(cKey);
     if (cached) {
       // A cache hit costs nothing, and recordUsage() is deliberately not
       // called for it — so the in-memory stats already treat it as free.
@@ -498,7 +497,7 @@ async function complete({
     throw new Error(`Unsupported LLM provider: ${effectiveProvider}`);
   }
 
-  if (cKey) defaultCache.set(cKey, result, CACHE_TTL);
+  if (cKey) await defaultCache.set(cKey, result, CACHE_TTL);
   return result;
 }
 

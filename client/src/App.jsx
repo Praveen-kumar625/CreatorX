@@ -237,7 +237,8 @@ function AppContent() {
     <CampaignProvider>
       <CommandPalette />
       <OnboardingTour />
-      <a className="skip-link" href="#main-content">{t('common.skip_to_content') || 'Skip to content'}</a>
+      {/* Aegis: href="#main-content" rewrites the HashRouter hash to a 404 route. */}
+      <button type="button" className="skip-link" onClick={() => document.getElementById('main-content')?.focus()}>{t('common.skip_to_content') || 'Skip to content'}</button>
       <div className="app-layout">
         <div
           className={`sidebar-backdrop ${mobileNavOpen ? 'visible' : ''}`}
