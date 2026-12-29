@@ -112,7 +112,7 @@ A rare combination, kept with discipline — roughly **70% tinted cream paper,
 20% deep ink, 10% chartreuse**, apricot only as a whisper. The palette was
 chosen against the generic: no purple gradients, no glass, no glow.
 
-`Paper #F6F1DE` · `Ink #161B0D` · `Chartreuse #D8F651` · `Pale tint #EEF7C8` · `Apricot #F6B17A` — paper, spine, counter-accent, quiet panels, a whisper. Apricot | `#F6B17A` | A whisper, never a shout |
+`Paper #F6F1DE` · `Ink #161B0D` · `Chartreuse #D8F651` · `Pale tint #EEF7C8` · `Apricot #F6B17A` — paper, spine, counter-accent, quiet panels, a whisper.
 
 Serif editorial headlines. Mono ledger labels. Ruled lines. Hard offset
 shadows. Lucide icons only — no emoji doing an icon's job. Touch targets of
