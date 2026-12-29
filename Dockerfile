@@ -11,14 +11,14 @@
 # fixes). Default (no arg) is root hosting, as on Render.
 
 # ---- Server production dependencies (native better-sqlite3 build) ----
-FROM node:22-slim AS server-deps
+FROM node:26-slim AS server-deps
 WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends python3 make g++ && rm -rf /var/lib/apt/lists/*
 COPY package*.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 
 # ---- Client build ----
-FROM node:22-slim AS client-build
+FROM node:26-slim AS client-build
 WORKDIR /app/client
 ARG BASE_PATH=""
 ARG VITE_API_BASE=""
@@ -30,7 +30,7 @@ COPY client/ ./
 RUN VITE_API_BASE="${VITE_API_BASE:-${BASE_PATH}/api}" npx vite build --base="${BASE_PATH}/"
 
 # ---- Runtime ----
-FROM node:22-slim AS runtime
+FROM node:26-slim AS runtime
 WORKDIR /app
 ARG BASE_PATH=""
 ENV NODE_ENV=production
