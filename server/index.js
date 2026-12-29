@@ -45,7 +45,7 @@ const { v4: uuidv4 } = require('uuid');
 const { authMiddleware, registerUser, loginUser, destroySession, getSession, getRequestToken, setSessionCookies, clearSessionCookies, csrfValid } = require('./auth');
 const authGoogle = require('./auth-google');
 // Stripe billing intentionally removed — all features are free for invited users.
-const { workspaceContext, listUserWorkspaces, getDefaultWorkspaceId, findMembership } = require('./workspace-middleware');
+const { workspaceContext, listUserWorkspaces, getDefaultWorkspaceId, findMembership, resolveWorkspaceId } = require('./workspace-middleware');
 const scraper = require('./scraper');
 const mailAgent = require('./email');
 const metrics = require('./metrics');
@@ -72,7 +72,8 @@ const { registerHealthRoutes } = require('./health');
 const { getCampaignRoi } = require('./roi-dashboard');
 const usageLedger = require('./usage-ledger');
 const marketplace = require('./marketplace');
-const { buildOpenApiSpec, swaggerUiHtml } = require('./openapi');
+const { buildOpenApiSpec, swaggerUiHtml, apiDocsRequireAuth } = require('./openapi');
+const { sanitizeMailbox, mailboxEnvFallback } = require('./mailbox-view');
 const agentRuntime = require('./agent-runtime');
 const conductor = require('./agent-runtime/conductor');
 const conductorStream = require('./conductor-stream');
@@ -243,11 +244,18 @@ app.use(BASE_PATH, express.static(path.join(__dirname, '..', 'client', 'dist'), 
 // Register health endpoints early (outside auth, rate limit, and BASE_PATH conventions)
 registerHealthRoutes(app, BASE_PATH, { query, usePostgres, youtubeQuota });
 
-// OpenAPI spec and Swagger UI
-app.get(`${BASE_PATH}/api/openapi.json`, (req, res) => {
+// OpenAPI spec and Swagger UI. In production both require auth (any
+// signed-in user; see apiDocsRequireAuth) unless the deployment opts into
+// public docs with ALLOW_PUBLIC_API_DOCS=true. Gating only the HTML page
+// would leave the spec itself public, so the gate is shared.
+function gateApiDocs(req, res, next) {
+  if (!apiDocsRequireAuth()) return next();
+  return authMiddleware(req, res, next);
+}
+app.get(`${BASE_PATH}/api/openapi.json`, gateApiDocs, (req, res) => {
   res.json(buildOpenApiSpec(BASE_PATH));
 });
-app.get(`${BASE_PATH}/api/docs`, (req, res) => {
+app.get(`${BASE_PATH}/api/docs`, gateApiDocs, (req, res) => {
   res.type('html').send(swaggerUiHtml(`${BASE_PATH}/api/openapi.json`));
 });
 
@@ -2660,10 +2668,60 @@ app.get(`${BASE_PATH}/api/discovery/platforms`, rbac.requirePermission('data.rea
 
 // ==================== RBAC ====================
 
-// Return current user's effective permissions (for UI gating)
-app.get(`${BASE_PATH}/api/auth/permissions`, authMiddleware, (req, res) => {
-  const role = req.user?.role || 'viewer';
-  res.json({ role, permissions: rbac.getRolePermissions(role) });
+// Return current user's effective permissions (for UI gating).
+//
+// Workspace-scoped routes are decided by the membership role in the current
+// workspace (rbac.effectiveRole), NOT the global users.role — a global admin
+// who is a viewer in this workspace cannot write here, and a global viewer
+// who admins this workspace can. This route sits under /auth/, which the
+// workspace-context middleware skips, so resolve the workspace the same way
+// that middleware does: explicit X-Workspace-Id (the client sends it on
+// every request), else the lenient default workspace. An explicit workspace
+// the caller is not a member of is a 404, exactly as workspaceContext
+// answers — never a silent fall back to the global role, which would
+// overstate what the caller can do in that workspace.
+//
+// `role`/`permissions` are the effective values for UI gating. Platform-
+// scoped permissions (user.*, system.manage) are decided by the global role
+// (see rbac.PLATFORM_PERMISSIONS), so a workspace admin is not shown user
+// management they cannot use, and a platform admin keeps it while viewing a
+// workspace they only read. The raw scopes ride along for consumers that
+// need to tell them apart.
+app.get(`${BASE_PATH}/api/auth/permissions`, authMiddleware, async (req, res) => {
+  try {
+    const globalRole = req.user?.role || 'viewer';
+    let workspaceId = req.workspace?.id || null;
+    let workspaceRole = req.workspaceRole || req.workspace?.role || null;
+
+    if (!workspaceRole) {
+      const explicitId = resolveWorkspaceId(req);
+      const wsId = explicitId
+        || (process.env.STRICT_WORKSPACE_SCOPE === 'true'
+          ? null
+          : await getDefaultWorkspaceId(req.user.id));
+      if (wsId) {
+        const membership = await findMembership(wsId, req.user.id);
+        if (!membership) {
+          return res.status(404).json({ error: 'Workspace not found or you are not a member' });
+        }
+        workspaceId = wsId;
+        workspaceRole = membership.role;
+      }
+    }
+
+    res.json({
+      role: workspaceRole || globalRole,
+      permissions: rbac.effectivePermissions({ workspaceRole, globalRole }),
+      workspaceId,
+      workspaceRole,
+      workspacePermissions: workspaceRole ? rbac.getRolePermissions(workspaceRole) : [],
+      globalRole,
+      globalPermissions: rbac.getRolePermissions(globalRole),
+      isPlatformAdmin: globalRole === 'admin',
+    });
+  } catch (e) {
+    res.status(500).json({ error: safeError(e) });
+  }
 });
 
 // List all roles (for admin UI)
@@ -4959,28 +5017,9 @@ function tryParseJson(s) { try { return JSON.parse(s || '[]'); } catch { return 
 // ==================== Mailbox accounts (outbound identities) ====================
 // Workspace-scoped. credentials_encrypted stores provider-specific secrets as
 // JSON. Once we add a workspace-scoped keyring we'll wrap this in a sealed box.
-function sanitizeMailbox(row) {
-  if (!row) return row;
-  const { credentials_encrypted, ...safe } = row;
-  let creds = {};
-  if (credentials_encrypted) {
-    try { creds = secrets.decrypt(credentials_encrypted) || {}; }
-    catch { creds = {}; }
-  }
-  return {
-    ...safe,
-    // Only expose non-secret hints to the client.
-    credentials: {
-      has_api_key: !!creds.api_key,
-      smtp_host: creds.smtp_host || null,
-      smtp_port: creds.smtp_port || null,
-      smtp_user: creds.smtp_user || null,
-      has_smtp_pass: !!creds.smtp_pass,
-      has_refresh_token: !!creds.refresh_token,
-      gmail_user_email: creds.gmail_user_email || null,
-    },
-  };
-}
+// The client view lives in ./mailbox-view: credential hints (SMTP host/user,
+// has_* flags) are disclosed only to mailbox.manage holders, not to every
+// data.read viewer/editor who can list mailboxes.
 function readCredsRaw(stored) {
   if (!stored) return {};
   try { return secrets.decrypt(stored) || {}; } catch { return {}; }
@@ -4993,13 +5032,14 @@ app.get(`${BASE_PATH}/api/mailboxes`, rbac.requirePermission('data.read'), async
       'SELECT * FROM mailbox_accounts WHERE workspace_id = ? ORDER BY is_default DESC, created_at DESC LIMIT 500',
       [req.workspace.id]
     );
+    // Listing is data.read (viewer+); credential hints are mailbox.manage
+    // (workspace admin) only. Effective role, not global: a platform admin
+    // who is a viewer in this workspace gets the redacted view, matching
+    // what requirePermission('mailbox.manage') would decide for writes.
+    const includeCredentialHints = rbac.hasPermission(rbac.effectiveRole(req), 'mailbox.manage');
     res.json({
-      items: (result.rows || []).map(sanitizeMailbox),
-      envFallback: {
-        hasResend: !!process.env.RESEND_API_KEY,
-        hasSmtp: !!(process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS),
-        fromEmail: process.env.RESEND_FROM_EMAIL || process.env.SMTP_USER || null,
-      },
+      items: (result.rows || []).map(row => sanitizeMailbox(row, { includeCredentialHints })),
+      envFallback: mailboxEnvFallback(process.env, { includeCredentialHints }),
     });
   } catch (e) { res.status(500).json({ error: safeError(e) }); }
 });

@@ -6,6 +6,7 @@ import { useCampaign } from '../CampaignContext';
 import { useToast } from '../components/Toast';
 import { useConfirm } from '../components/ConfirmDialog';
 import { useI18n } from '../i18n';
+import { usePermissions } from '../PermissionContext';
 import Modal from '../components/Modal';
 import FormField from '../components/FormField';
 import ErrorCard from '../components/ErrorCard';
@@ -13,6 +14,7 @@ import { Bot, LoaderCircle, Users } from 'lucide-react';
 
 export default function KolDatabase() {
   const { t } = useI18n();
+  const { can } = usePermissions();
   const { selectedCampaignId, selectedCampaign } = useCampaign();
   const [kols, setKols] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -124,25 +126,29 @@ export default function KolDatabase() {
           <p>{t('kol_db.subtitle')}</p>
         </div>
         <div className="btn-group">
-          {kols.some(k => k.scrape_status === 'error' || k.scrape_status === 'partial') && (
+          {can('kol.update') && kols.some(k => k.scrape_status === 'error' || k.scrape_status === 'partial') && (
             <button className="btn btn-secondary" onClick={handleRetryAll} disabled={retryingAll} title={t('kol_db.retry_all_title')}>
               {retryingAll ? `⏳ ${t('kol_db.retry_all_running')}` : `🔁 ${t('kol_db.retry_all')}`}
             </button>
           )}
-          <button className="btn btn-secondary" onClick={async () => {
-            try { await api.downloadCsv('/kol-database/export', 'kol-database.csv'); toast.success(t('kol_db.export_success')); }
-            catch (e) { toast.error(e.message); }
-          }} disabled={kols.length === 0}>
-            📤 {t('kol_db.export_csv')}
-          </button>
-          {selectedCampaign && (
+          {can('data.export') && (
+            <button className="btn btn-secondary" onClick={async () => {
+              try { await api.downloadCsv('/kol-database/export', 'kol-database.csv'); toast.success(t('kol_db.export_success')); }
+              catch (e) { toast.error(e.message); }
+            }} disabled={kols.length === 0}>
+              📤 {t('kol_db.export_csv')}
+            </button>
+          )}
+          {selectedCampaign && can('kol.create') && (
             <button className="btn btn-secondary" onClick={handleImportCampaign} disabled={importing}>
               {importing ? `⏳ ${t('kol_db.importing')}` : `📥 ${t('kol_db.import_from', { name: selectedCampaign.name })}`}
             </button>
           )}
-          <button className="btn btn-primary" onClick={() => setShowAddModal(true)}>
-            ➕ {t('kol_db.add_by_url')}
-          </button>
+          {can('kol.create') && (
+            <button className="btn btn-primary" onClick={() => setShowAddModal(true)}>
+              ➕ {t('kol_db.add_by_url')}
+            </button>
+          )}
         </div>
       </div>
 
@@ -231,8 +237,8 @@ export default function KolDatabase() {
           <h4>{t('kol_db.empty_title')}</h4>
           <p>{t('kol_db.empty_hint')}</p>
           <div className="btn-group" style={{ marginTop: '12px' }}>
-            <button className="btn btn-primary" onClick={() => setShowAddModal(true)}>➕ {t('kol_db.add_by_url')}</button>
-            {selectedCampaign && <button className="btn btn-secondary" onClick={handleImportCampaign}>📥 {t('kol_db.import_from_campaign')}</button>}
+            {can('kol.create') && <button className="btn btn-primary" onClick={() => setShowAddModal(true)}>➕ {t('kol_db.add_by_url')}</button>}
+            {selectedCampaign && can('kol.create') && <button className="btn btn-secondary" onClick={handleImportCampaign}>📥 {t('kol_db.import_from_campaign')}</button>}
           </div>
         </div>
       ) : (
@@ -303,7 +309,7 @@ export default function KolDatabase() {
                     </td>
                     <td onClick={e => e.stopPropagation()}>
                       <div className="btn-group">
-                        {(kol.scrape_status === 'error' || kol.scrape_status === 'partial') && (
+                        {can('kol.update') && (kol.scrape_status === 'error' || kol.scrape_status === 'partial') && (
                           <button
                             className="btn btn-sm btn-secondary"
                             onClick={() => handleRetryRow(kol.id)}
@@ -314,6 +320,7 @@ export default function KolDatabase() {
                             <span aria-hidden="true">{retryingId === kol.id ? '⏳' : '🔁'}</span>
                           </button>
                         )}
+                        {can('kol.delete') && (
                         <button
                           className="btn btn-sm btn-secondary"
                           onClick={() => handleDelete(kol.id)}
@@ -322,6 +329,7 @@ export default function KolDatabase() {
                         >
                           <span aria-hidden="true">🗑️</span>
                         </button>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -388,9 +396,9 @@ function AddKolModal({ onClose, onAdded }) {
           <button className="btn-icon" onClick={onClose} aria-label={t('common.close')} title={t('common.close')}>✕</button>
         </div>
         <div className="modal-body">
-          <div className="tabs" style={{ marginBottom: '16px' }}>
-            <button className={`tab ${mode === 'single' ? 'active' : ''}`} onClick={() => setMode('single')}>{t('kol_db.mode_single')}</button>
-            <button className={`tab ${mode === 'batch' ? 'active' : ''}`} onClick={() => setMode('batch')}>{t('kol_db.mode_batch')}</button>
+          <div className="tabs" role="tablist" style={{ marginBottom: '16px' }}>
+            <button type="button" role="tab" aria-selected={mode === 'single'} className={`tab ${mode === 'single' ? 'active' : ''}`} onClick={() => setMode('single')}>{t('kol_db.mode_single')}</button>
+            <button type="button" role="tab" aria-selected={mode === 'batch'} className={`tab ${mode === 'batch' ? 'active' : ''}`} onClick={() => setMode('batch')}>{t('kol_db.mode_batch')}</button>
           </div>
 
           {mode === 'single' ? (

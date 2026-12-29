@@ -5,6 +5,7 @@ import { useCampaign } from '../CampaignContext';
 import { useAuth } from '../AuthContext';
 import { useToast } from '../components/Toast';
 import { useI18n } from '../i18n';
+import { usePermissions } from '../PermissionContext';
 import ErrorCard from '../components/ErrorCard';
 import FormField from '../components/FormField';
 
@@ -74,6 +75,7 @@ function formatFollowers(n) {
 
 export default function MarketplacePage() {
   const { t } = useI18n();
+  const { can } = usePermissions();
   const toast = useToast();
   const { user } = useAuth();
   const { selectedCampaignId, selectedCampaign } = useCampaign();
@@ -343,6 +345,7 @@ export default function MarketplacePage() {
                 </div>
 
                 <div className="btn-group" style={{ marginTop: 'auto' }}>
+                  {can('kol.create') && (
                   <button
                     type="button"
                     className="btn btn-secondary btn-sm"
@@ -352,6 +355,7 @@ export default function MarketplacePage() {
                   >
                     {addingId === c.id ? t('marketplace.adding') : t('marketplace.add_btn')}
                   </button>
+                  )}
                   {c.profile_url && !c.is_sample && (
                     <a
                       className="btn btn-secondary btn-sm"

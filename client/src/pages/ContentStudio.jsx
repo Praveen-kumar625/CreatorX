@@ -4,6 +4,7 @@ import { api } from '../api/client';
 import { useToast } from '../components/Toast';
 import { useConfirm } from '../components/ConfirmDialog';
 import { useI18n } from '../i18n';
+import { usePermissions } from '../PermissionContext';
 import Modal from '../components/Modal';
 import FormField from '../components/FormField';
 import { toLocalInputValue, localInputValueToIso } from '../utils/datetime';
@@ -43,6 +44,7 @@ export default function ContentStudio() {
   const [imageSize, setImageSize] = useState('2k');
   const [enrichPrompt, setEnrichPrompt] = useState(true);
   const { t } = useI18n();
+  const { can } = usePermissions();
 
   const FORMATS = [
     { id: 'twitter', label: t('studio.format_twitter'), emoji: '𝕏', hint: t('studio.hint_twitter'), kind: 'text' },
@@ -518,7 +520,7 @@ export default function ContentStudio() {
           <div className="form-group">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <label className="form-label" htmlFor="studio-brief">{isImage ? t('studio.brief_label_image') : t('studio.brief_label_text')}</label>
-              {brief.trim() && (
+              {brief.trim() && can('content.create') && (
                 <button
                   onClick={saveAsPreset}
                   style={{
@@ -566,11 +568,13 @@ export default function ContentStudio() {
             <div className="form-group">
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <label className="form-label" htmlFor="studio-voice">{t('studio.brand_voice')}</label>
+                {can('content.create') && (
                 <button
                   type="button"
                   onClick={() => setShowVoiceModal(true)}
                   style={{ fontSize: 11, color: 'var(--accent)', background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}
                 >{t('studio.brand_voice_new')}</button>
+                )}
               </div>
               <select id="studio-voice" className="form-select" value={voiceId} onChange={e => setVoiceId(e.target.value)}>
                 <option value="">{t('studio.brand_voice_none')}</option>
@@ -595,7 +599,7 @@ export default function ContentStudio() {
           <button
             className="btn btn-primary"
             onClick={handleGenerate}
-            disabled={isGenerating || !brief.trim()}
+            disabled={isGenerating || !brief.trim() || !can('agent.run')}
             style={{ width: '100%', fontSize: 15, padding: 12 }}
           >
             {isGenerating ? t('studio.generating') : t('studio.generate')}
@@ -660,7 +664,7 @@ export default function ContentStudio() {
                 </div>
               </details>
               <div className="btn-group">
-                <button className="btn btn-primary btn-sm" onClick={handleSave} disabled={isSavingPiece}>{t('studio.save')}</button>
+                {can('content.create') && <button className="btn btn-primary btn-sm" onClick={handleSave} disabled={isSavingPiece}>{t('studio.save')}</button>}
                 {isSafeImageUrl(currentOutput.url) ? (
                   <a
                     className="btn btn-secondary btn-sm"
@@ -676,7 +680,7 @@ export default function ContentStudio() {
                     title={t('studio.unsafe_url_hint')}
                   >{t('studio.unsafe_url')}</button>
                 )}
-                <button className="btn btn-secondary btn-sm" onClick={handleGenerate} disabled={isGenerating}>{t('studio.regenerate')}</button>
+                {can('agent.run') && <button className="btn btn-secondary btn-sm" onClick={handleGenerate} disabled={isGenerating}>{t('studio.regenerate')}</button>}
               </div>
               <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 8 }}>
                 {currentOutput.size} · {currentOutput.provider} · {currentOutput.model}
@@ -712,18 +716,22 @@ export default function ContentStudio() {
                 </details>
               )}
               <div className="btn-group">
-                <button className="btn btn-primary btn-sm" onClick={handleSave} disabled={isSavingPiece}>{t('studio.save')}</button>
+                {can('content.create') && <button className="btn btn-primary btn-sm" onClick={handleSave} disabled={isSavingPiece}>{t('studio.save')}</button>}
                 <button className="btn btn-secondary btn-sm" onClick={handleCopy}>{t('studio.copy')}</button>
-                <button className="btn btn-secondary btn-sm" onClick={handleGenerate} disabled={isGenerating}>{t('studio.regenerate')}</button>
-                <button className="btn btn-secondary btn-sm" onClick={() => handlePublish(defaultPlatformsFor(outputFormat))} disabled={isPublishing}>
-                  {isPublishing ? '...' : t('studio.publish')}
-                </button>
+                {can('agent.run') && <button className="btn btn-secondary btn-sm" onClick={handleGenerate} disabled={isGenerating}>{t('studio.regenerate')}</button>}
+                {can('agent.run') && (
+                  <button className="btn btn-secondary btn-sm" onClick={() => handlePublish(defaultPlatformsFor(outputFormat))} disabled={isPublishing}>
+                    {isPublishing ? '...' : t('studio.publish')}
+                  </button>
+                )}
+                {can('content.create') && (
                 <button className="btn btn-secondary btn-sm" onClick={() => {
                   const now = new Date();
                   now.setHours(now.getHours() + 1, 0, 0, 0);
                   setScheduleAt(toLocalInputValue(now));
                   setShowScheduleModal(true);
                 }}>{t('studio.schedule')}</button>
+                )}
               </div>
               {currentOutput.word_count && (
                 <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 10 }}>
@@ -830,7 +838,7 @@ export default function ContentStudio() {
               <div key={p.id} className="card" style={{ padding: 14, border: '1px solid var(--border)' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'start', marginBottom: 6 }}>
                   <span className="badge badge-gray" style={{ fontSize: 10 }}>{p.type}</span>
-                  <button className="btn-icon" onClick={() => handleDelete(p.id)} style={{ padding: 4 }} aria-label={t('common.delete')} title={t('common.delete')}>🗑</button>
+                  {can('content.delete') && <button className="btn-icon" onClick={() => handleDelete(p.id)} style={{ padding: 4 }} aria-label={t('common.delete')} title={t('common.delete')}>🗑</button>}
                 </div>
                 {p.type === 'image' && p.body && isSafeImageSrc(p.body) ? (
                   <a href={p.body} target="_blank" rel="noopener noreferrer">

@@ -6,6 +6,7 @@ import { useCampaign } from '../CampaignContext';
 import { useToast } from '../components/Toast';
 import { useConfirm } from '../components/ConfirmDialog';
 import { useI18n } from '../i18n';
+import { usePermissions } from '../PermissionContext';
 import ContactThreadDrawer, { EmailStatusBadge } from '../components/ContactThreadDrawer';
 import TemplateManagerDrawer from '../components/TemplateManagerDrawer';
 import ErrorCard from '../components/ErrorCard';
@@ -15,6 +16,7 @@ import { Bot, LoaderCircle, MessageSquare } from 'lucide-react';
 
 export default function ContactModule() {
   const { t } = useI18n();
+  const { can } = usePermissions();
   const { selectedCampaignId } = useCampaign();
   const toast = useToast();
   const { confirm: confirmDialog, prompt: promptDialog } = useConfirm();
@@ -202,12 +204,17 @@ export default function ContactModule() {
           <p>{t('contacts.subtitle')}</p>
         </div>
         <div className="btn-group">
-          <button className="btn btn-secondary" onClick={() => setTemplateMgrOpen(true)}>
-            📝 {t('contacts.manage_templates')}
-          </button>
+          {can('content.update') && (
+            <button className="btn btn-secondary" onClick={() => setTemplateMgrOpen(true)}>
+              📝 {t('contacts.manage_templates')}
+            </button>
+          )}
+          {can('contact.create') && (
           <button className="btn btn-primary" onClick={handleBatchGenerate} disabled={generating}>
             {generating ? <><LoaderCircle className="icon-inline loading-pulse" aria-hidden="true" /> {t('contacts.generating')}</> : <><Bot className="icon-inline" aria-hidden="true" /> {t('contacts.auto_generate')}</>}
           </button>
+          )}
+          {can('email.send') && (
           <button
             className="btn btn-success"
             disabled={eligibleSelectedCount === 0 || bulkSending}
@@ -216,6 +223,7 @@ export default function ContactModule() {
           >
             {bulkSending ? '⏳' : '📤'} {t('contacts.bulk_send_button', { count: eligibleSelectedCount })}
           </button>
+          )}
         </div>
       </div>
 
@@ -304,6 +312,7 @@ export default function ContactModule() {
                   {contact.email_blocked_at && (
                     <span className="badge badge-red" title={contact.email_blocked_reason || ''}>
                       🚫 {t('contacts.email_blocked', { reason: (contact.email_blocked_reason || t('contacts.email_blocked_default_reason')).slice(0, 40) })}
+                      {can('kol.update') && (
                       <button
                         className="btn btn-sm"
                         style={{ marginLeft: 6, padding: '0 6px', fontSize: 10, background: 'transparent', border: '1px solid currentColor', color: 'inherit' }}
@@ -312,6 +321,7 @@ export default function ContactModule() {
                           catch (e) { toast.error(e.message); }
                         }}
                       >{t('contacts.unblock')}</button>
+                      )}
                     </span>
                   )}
                   {contact.scheduled_send_at && !contact.sent_at && (
@@ -337,16 +347,19 @@ export default function ContactModule() {
 
                   <select className="form-select" style={{ width: 'auto', padding: '4px 28px 4px 8px', fontSize: '12px', minWidth: 0, marginLeft: 'auto' }}
                     value={contact.contract_status || 'none'}
+                    disabled={!can('contact.update')}
                     onChange={e => handleWorkflowUpdate(contact.id, 'contract_status', e.target.value)}>
                     {CONTRACT_OPTIONS.map(o => <option key={o.value} value={o.value}>📝 {o.label}</option>)}
                   </select>
                   <select className="form-select" style={{ width: 'auto', padding: '4px 28px 4px 8px', fontSize: '12px', minWidth: 0 }}
                     value={contact.content_status || 'not_started'}
+                    disabled={!can('contact.update')}
                     onChange={e => handleWorkflowUpdate(contact.id, 'content_status', e.target.value)}>
                     {CONTENT_OPTIONS.map(o => <option key={o.value} value={o.value}>🎬 {o.label}</option>)}
                   </select>
                   <select className="form-select" style={{ width: 'auto', padding: '4px 28px 4px 8px', fontSize: '12px', minWidth: 0 }}
                     value={contact.payment_status || 'unpaid'}
+                    disabled={!can('contact.update')}
                     onChange={e => handleWorkflowUpdate(contact.id, 'payment_status', e.target.value)}>
                     {PAYMENT_OPTIONS.map(o => <option key={o.value} value={o.value}>💰 {o.label}</option>)}
                   </select>
@@ -380,25 +393,25 @@ export default function ContactModule() {
                   <button className="btn btn-sm btn-primary" onClick={() => setDrawerContact(contact)}>
                     📧 {t('contacts.btn_open_thread')}
                   </button>
-                  {contact.status === 'failed' && (
+                  {contact.status === 'failed' && can('email.send') && (
                     <button className="btn btn-sm btn-secondary" onClick={async () => {
                       try { await api.retryEmail(contact.id); toast.success(t('contacts.retrying_toast')); loadContacts(); }
                       catch (e) { toast.error(e.message); }
                     }}>🔁 {t('contacts.btn_retry')}</button>
                   )}
-                  {contact.status === 'sent' && (
+                  {contact.status === 'sent' && can('contact.update') && (
                     <button className="btn btn-sm btn-secondary" onClick={async () => {
                       const reply = await promptDialog(t('contacts.prompt_reply'), { title: t('contacts.prompt_reply_title'), placeholder: t('contacts.prompt_reply_placeholder') });
                       if (reply) { await api.recordReply(contact.id, reply); toast.success(t('contacts.reply_recorded')); loadContacts(); }
                     }}><MessageSquare className="icon-inline" aria-hidden="true" /> {t('contacts.btn_record_reply')}</button>
                   )}
-                  {contact.content_status === 'not_started' && contact.contract_status === 'signed' && (
+                  {contact.content_status === 'not_started' && contact.contract_status === 'signed' && can('contact.update') && (
                     <button className="btn btn-sm btn-secondary" onClick={async () => {
                       const url = await promptDialog(t('contacts.prompt_content_url'), { title: t('contacts.prompt_content_url_title'), placeholder: t('contacts.prompt_content_url_placeholder') });
                       if (url) handleWorkflowUpdate(contact.id, 'content_url', url);
                     }}>🔗 {t('contacts.btn_add_content_url')}</button>
                   )}
-                  {contact.payment_status === 'unpaid' && contact.content_status === 'approved' && (
+                  {contact.payment_status === 'unpaid' && contact.content_status === 'approved' && can('contact.update') && (
                     <button className="btn btn-sm btn-success" onClick={async () => {
                       const amount = await promptDialog(t('contacts.prompt_payment_amount'), { title: t('contacts.prompt_payment_title'), defaultValue: contact.price_quote || '0' });
                       if (amount) {

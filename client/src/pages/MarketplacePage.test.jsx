@@ -32,6 +32,7 @@ vi.mock('../CampaignContext', () => ({
 import { api } from '../api/client';
 import { I18nProvider } from '../i18n';
 import MarketplacePage from './MarketplacePage';
+import { PermissionContext, createPermissionValue } from '../PermissionContext';
 
 const EMPTY_RESPONSE = { items: [], total: 0, limit: 24, offset: 0, categories: [], has_sample: false };
 
@@ -61,7 +62,7 @@ const REAL_ROW = {
 };
 
 function renderPage() {
-  return render(<I18nProvider><MarketplacePage /></I18nProvider>);
+  return render(<I18nProvider><PermissionContext.Provider value={createPermissionValue({ role: 'editor', permissions: ['kol.create', 'kol.read'] })}><MarketplacePage /></PermissionContext.Provider></I18nProvider>);
 }
 
 beforeEach(() => {

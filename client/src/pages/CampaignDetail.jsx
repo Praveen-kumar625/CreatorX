@@ -5,6 +5,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { api } from '../api/client';
 import { useToast } from '../components/Toast';
 import { useI18n } from '../i18n';
+import { usePermissions } from '../PermissionContext';
 import { BarChart3, Bot, LoaderCircle } from 'lucide-react';
 
 function ScoreBadge({ score }) {
@@ -21,6 +22,7 @@ function ScoreBadge({ score }) {
 
 export default function CampaignDetail() {
   const { t } = useI18n();
+  const { can } = usePermissions();
   const { id } = useParams();
   const navigate = useNavigate();
   const [campaign, setCampaign] = useState(null);
@@ -125,15 +127,19 @@ export default function CampaignDetail() {
           </p>
         </div>
         <div className="btn-group">
+          {can('data.export') && (
           <button className="btn btn-secondary" onClick={async () => {
             try { await api.downloadCsv(`/campaigns/${id}/kols/export`, `kols-${campaign?.name || 'campaign'}.csv`); toast.success(t('campaigns.export_success')); }
             catch (e) { toast.error(e.message); }
           }} disabled={kols.length === 0}>
             📤 {t('campaigns.export_csv')}
           </button>
+          )}
+          {can('kol.create') && (
           <button className="btn btn-primary" onClick={handleCollect} disabled={collecting}>
             {collecting ? <><LoaderCircle className="icon-inline loading-pulse" aria-hidden="true" /> {t('campaigns.ai_collecting')}</> : <><Bot className="icon-inline" aria-hidden="true" /> {t('campaigns.ai_collect')}</>}
           </button>
+          )}
           <button className="btn btn-success" onClick={() => navigate('/contacts')}>
             📧 {t('campaigns.go_to_contact')}
           </button>
@@ -182,7 +188,7 @@ export default function CampaignDetail() {
             <option value="engagement">{t('campaigns.sort_engagement')}</option>
             <option value="cpm">{t('campaigns.sort_cpm')}</option>
           </select>
-          {selected.size > 0 && (
+          {selected.size > 0 && can('kol.update') && (
             <>
               <span style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>{t('campaigns.selected_count', { count: selected.size })}</span>
               <button className="btn btn-success btn-sm" onClick={() => handleBatchAction('approved')}>
@@ -267,7 +273,7 @@ export default function CampaignDetail() {
                     </td>
                     <td>
                       <div className="btn-group">
-                        {kol.status !== 'approved' && (
+                        {kol.status !== 'approved' && can('kol.update') && (
                           <button
                             className="btn btn-sm btn-success"
                             onClick={() => handleStatusChange(kol.id, 'approved')}
@@ -277,7 +283,7 @@ export default function CampaignDetail() {
                             <span aria-hidden="true">✓</span>
                           </button>
                         )}
-                        {kol.status !== 'rejected' && (
+                        {kol.status !== 'rejected' && can('kol.update') && (
                           <button
                             className="btn btn-sm btn-danger"
                             onClick={() => handleStatusChange(kol.id, 'rejected')}

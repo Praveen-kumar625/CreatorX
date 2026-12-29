@@ -124,7 +124,7 @@ export default function CalendarPage() {
                 <button
                   key={it.id}
                   type="button"
-                  onClick={() => setSelected(it)}
+                  className="calendar-event-btn" onClick={() => setSelected(it)}
                   title={(it.content_snapshot?.title || it.content_snapshot?.body || '').slice(0, 80)}
                   style={{
                     display: 'block', width: '100%', textAlign: 'left', font: 'inherit',
@@ -139,7 +139,7 @@ export default function CalendarPage() {
                 </button>
               ))}
               {dayItems.length > 4 && (
-                <button type="button" onClick={() => setDayList(dayItems)}
+                <button type="button" className="calendar-more-btn" onClick={() => setDayList(dayItems)}
                   style={{ fontSize: 10, color: 'var(--accent)', background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}>
                   {t('calendar.more', { count: dayItems.length - 4 })}
                 </button>

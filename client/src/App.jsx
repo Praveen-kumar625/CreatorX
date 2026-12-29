@@ -9,6 +9,7 @@ import { ToastProvider } from './components/Toast';
 import { ConfirmProvider } from './components/ConfirmDialog';
 import { I18nProvider, useI18n } from './i18n';
 import { WorkspaceProvider } from './WorkspaceContext';
+import { PermissionProvider, usePermissions } from './PermissionContext';
 import LanguageSwitcher from './components/LanguageSwitcher';
 import WorkspaceSwitcher from './components/WorkspaceSwitcher';
 import AuthorCredit from './components/AuthorCredit';
@@ -56,8 +57,12 @@ function PageFallback() {
   return <div className="page-container"><div className="empty-state"><p>{t('common.loading')}</p></div></div>;
 }
 
-function useNavItems(user) {
+function useNavItems(user, can) {
   const { t } = useI18n();
+  // Platform-admin surfaces (invite codes, Apify runs) key off the global
+  // account role; /users keys off the effective user.manage permission, so
+  // viewers/editors never see a nav entry that only leads to "admin
+  // required". Fails closed while permissions load.
   const isAdmin = user?.role === 'admin';
   const items = [
     { path: '/conductor', label: t('nav.conductor'), icon: <Activity aria-hidden="true" /> },
@@ -78,8 +83,10 @@ function useNavItems(user) {
     { path: '/marketplace', label: t('nav.marketplace'), icon: <Store aria-hidden="true" /> },
     { path: '/discovery', label: t('nav.discovery'), icon: <Search aria-hidden="true" /> },
     { path: '/reviews', label: t('nav.reviews'), icon: <Star aria-hidden="true" /> },
-    { path: '/users', label: t('nav.users'), icon: <UserRound aria-hidden="true" /> },
   ];
+  if (can('user.manage')) {
+    items.push({ path: '/users', label: t('nav.users'), icon: <UserRound aria-hidden="true" /> });
+  }
   if (isAdmin) {
     items.push({
       path: '/invite-codes',
@@ -114,9 +121,12 @@ function AppContent() {
   const { user, loading, logout, retryAttempt = 1, authError = null, retrySession, dismissSessionCheck } = useAuth();
   const [showUserMenu, setShowUserMenu] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [isMobileNav, setIsMobileNav] = useState(() => typeof window !== 'undefined' && window.matchMedia('(max-width: 600px)').matches);
+  useEffect(() => { const mq = window.matchMedia('(max-width: 600px)'); const on = () => setIsMobileNav(mq.matches); mq.addEventListener?.('change', on); return () => mq.removeEventListener?.('change', on); }, []);
   const [hasUnreadChangelog, setHasUnreadChangelog] = useState(false);
   const { t } = useI18n();
-  const navItems = useNavItems(user);
+  const { can, isAdmin: isEffectiveAdmin } = usePermissions();
+  const navItems = useNavItems(user, can);
 
   // Check changelog on mount + when route changes to /changelog so the badge
   // updates immediately after the user views it. Compares the latest
@@ -263,7 +273,7 @@ function AppContent() {
           onClick={() => setMobileNavOpen(false)}
           aria-hidden="true"
         />
-        <aside aria-label="CreatorX" id="creatorx-sidebar" className={`sidebar ${mobileNavOpen ? 'open' : ''}`}>
+        <aside aria-label="CreatorX" id="creatorx-sidebar" inert={isMobileNav && !mobileNavOpen ? true : undefined} aria-hidden={isMobileNav && !mobileNavOpen ? true : undefined} className={`sidebar ${mobileNavOpen ? 'open' : ''}`}>
           <div className="sidebar-header">
             <div className="sidebar-logo">
               <BrandMark size="sm" />
@@ -297,11 +307,21 @@ function AppContent() {
               aria-label={t('nav.user_menu')}
               style={{ width: '100%', background: 'none', border: 0, font: 'inherit', color: 'inherit', textAlign: 'left' }}
             >
-              <div className="sidebar-avatar">
-                <img src={user.avatar_url || `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(user.name || user.email || '')}`} alt="" />
+              <div style={{ position: 'relative', flexShrink: 0 }}>
+                <div className="sidebar-avatar">
+                  <img src={user.avatar_url || `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(user.name || user.email || '')}`} alt="" />
+                </div>
+                {isEffectiveAdmin && (
+                  <span aria-hidden="true" style={{ position: 'absolute', right: -1, bottom: -1, width: 10, height: 10, borderRadius: '50%', background: 'var(--danger)', border: '2px solid var(--bg-card)' }} />
+                )}
               </div>
               <div className="sidebar-user-details">
-                <div className="sidebar-user-name">{user.name}</div>
+                <div className="sidebar-user-name" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{user.name}</span>
+                  {isEffectiveAdmin && (
+                    <span className="badge badge-red" style={{ fontSize: 9, padding: '1px 5px', flexShrink: 0 }}>{t('roles.admin')}</span>
+                  )}
+                </div>
                 <div className="sidebar-user-email">{user.email}</div>
               </div>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="16" height="16" style={{ flexShrink: 0, opacity: 0.5 }}>
@@ -512,9 +532,11 @@ export default function App() {
       <ToastProvider>
         <ConfirmProvider>
           <WorkspaceProvider>
-            <BoundaryWithI18n>
-              <AppContent />
-            </BoundaryWithI18n>
+            <PermissionProvider>
+              <BoundaryWithI18n>
+                <AppContent />
+              </BoundaryWithI18n>
+            </PermissionProvider>
           </WorkspaceProvider>
         </ConfirmProvider>
       </ToastProvider>

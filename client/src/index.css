@@ -1195,3 +1195,15 @@ tr[aria-selected="true"] td, tr.selected td { background: rgba(185,220,78,.18); 
    sidebar nav keeps breathing room at the scroll edge. */
 .btn:disabled, button:disabled { opacity: .45; filter: grayscale(.35); cursor: not-allowed; }
 .sidebar-nav { padding-bottom: 28px; scroll-padding-bottom: 28px; }
+
+/* Omega Overlord P1/P2: tablet icon rail + calendar touch targets */
+@media (min-width: 601px) and (max-width: 768px) {
+  .workspace-switcher { padding: 10px 8px !important; }
+  .workspace-switcher-copy, .workspace-switcher-chevron { display: none !important; }
+  .workspace-switcher > button { justify-content: center; padding: 8px !important; min-height: 44px; }
+  .workspace-switcher-menu { left: 8px !important; right: auto !important; width: 232px; max-width: calc(100vw - 80px); }
+  .workspace-switcher-menu button { min-height: 44px; }
+}
+.calendar-event-btn { min-height: 44px; }
+.calendar-more-btn { min-height: 44px; min-width: 44px; }
+@media (max-width: 600px) { .calendar-event-btn { font-size: 11px !important; padding: 6px !important; } }

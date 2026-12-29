@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import { api } from '../api/client';
 import { useToast } from '../components/Toast';
 import { useI18n } from '../i18n';
+import { usePermissions } from '../PermissionContext';
 import FormField from '../components/FormField';
 import { formatUsdCentsAsINR } from '../utils/currency';
 
@@ -20,6 +21,7 @@ const LANG_CODES = [
 export default function TranslatePage() {
   const toast = useToast();
   const { t } = useI18n();
+  const { can } = usePermissions();
   const [title, setTitle] = useState('');
   const [content, setContent] = useState('');
   const [sourceLang, setSourceLang] = useState('');
@@ -225,7 +227,7 @@ export default function TranslatePage() {
           <div style={{ marginTop: 16 }}>
             <button
               className="btn btn-primary"
-              disabled={busy || !content.trim() || targets.length === 0}
+              disabled={busy || !content.trim() || targets.length === 0 || !can('agent.run')}
               onClick={handleTranslate}
               style={{ width: '100%' }}
             >

@@ -30,17 +30,20 @@ vi.mock('../components/Toast', () => ({
 import { api } from '../api/client';
 import { I18nProvider } from '../i18n';
 import CampaignDetail from './CampaignDetail';
+import { PermissionContext, createPermissionValue } from '../PermissionContext';
 
 const { updateKol, batchUpdateKols } = api;
 
-function renderPage() {
+function renderPage(permissions = ['kol.create', 'kol.update', 'data.export']) {
   return render(
     <I18nProvider>
-      <MemoryRouter initialEntries={['/campaigns/c1']}>
-        <Routes>
-          <Route path="/campaigns/:id" element={<CampaignDetail />} />
-        </Routes>
-      </MemoryRouter>
+      <PermissionContext.Provider value={createPermissionValue({ role: 'editor', permissions })}>
+        <MemoryRouter initialEntries={['/campaigns/c1']}>
+          <Routes>
+            <Route path="/campaigns/:id" element={<CampaignDetail />} />
+          </Routes>
+        </MemoryRouter>
+      </PermissionContext.Provider>
     </I18nProvider>
   );
 }
@@ -108,4 +111,13 @@ describe('CampaignDetail bulk selection a11y', () => {
     await user.click(approveAlpha);
     await waitFor(() => expect(updateKol).toHaveBeenCalledWith('k1', { status: 'approved' }));
   });
+  it('hides collect/export/approve actions for a read-only viewer', async () => {
+    renderPage(['campaign.read', 'kol.read']);
+    await screen.findByText('Alpha');
+    expect(screen.queryByRole('button', { name: /export/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /collect/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /approve alpha/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /reject alpha/i })).toBeNull();
+  });
+
 });

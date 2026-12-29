@@ -33,7 +33,7 @@ export default function ContactThreadDrawer({ contact, campaignId, onClose, onCh
   const [rendering, setRendering] = useState(false);
   const [saving, setSaving] = useState(false);
   const [sending, setSending] = useState(false);
-  const [scheduledAt, setScheduledAt] = useState(''); // ISO-ish local string from <input type="datetime-local">
+  const [scheduledAt, setScheduledAt] = useState(''); // ISO-ish local string from <input id="contact-schedule" type="datetime-local">
   const [scheduling, setScheduling] = useState(false);
   const [mailboxes, setMailboxes] = useState([]);
   const [mailboxId, setMailboxId] = useState(contact?.mailbox_account_id || '');
@@ -218,9 +218,9 @@ export default function ContactThreadDrawer({ contact, campaignId, onClose, onCh
           <button onClick={onClose} aria-label={t('common.close')} title={t('common.close')} style={{ background: 'none', border: 'none', color: 'var(--text-muted)', fontSize: 20, cursor: 'pointer' }}><span aria-hidden="true">×</span></button>
         </div>
 
-        <div className="tabs" style={{ padding: '0 22px', marginTop: 10 }}>
-          <button className={`tab ${tab === 'compose' ? 'active' : ''}`} onClick={() => setTab('compose')}>{t('contacts.drawer_tab_compose')}</button>
-          <button className={`tab ${tab === 'thread' ? 'active' : ''}`} onClick={() => setTab('thread')}>{t('contacts.drawer_tab_thread')}</button>
+        <div className="tabs" role="tablist" style={{ padding: '0 22px', marginTop: 10 }}>
+          <button type="button" role="tab" aria-selected={tab === 'compose'} className={`tab ${tab === 'compose' ? 'active' : ''}`} onClick={() => setTab('compose')}>{t('contacts.drawer_tab_compose')}</button>
+          <button type="button" role="tab" aria-selected={tab === 'thread'} className={`tab ${tab === 'thread' ? 'active' : ''}`} onClick={() => setTab('thread')}>{t('contacts.drawer_tab_thread')}</button>
         </div>
 
         <div style={{ flex: 1, overflowY: 'auto', padding: '18px 22px' }}>
@@ -237,9 +237,9 @@ export default function ContactThreadDrawer({ contact, campaignId, onClose, onCh
               </div>
 
               <div style={{ marginBottom: 12 }}>
-                <label style={labelStyle}>{t('contacts.drawer_template')}</label>
+                <label htmlFor="contact-template" style={labelStyle}>{t('contacts.drawer_template')}</label>
                 <div style={{ display: 'flex', gap: 8 }}>
-                  <select className="form-select" style={{ flex: 1 }} value={selectedTemplate} onChange={e => setSelectedTemplate(e.target.value)}>
+                  <select id="contact-template" className="form-select" style={{ flex: 1 }} value={selectedTemplate} onChange={e => setSelectedTemplate(e.target.value)}>
                     <option value="">{t('contacts.drawer_template_none')}</option>
                     {templates.custom.length > 0 && (
                       <optgroup label={t('contacts.drawer_template_custom')}>
@@ -258,14 +258,14 @@ export default function ContactThreadDrawer({ contact, campaignId, onClose, onCh
               </div>
 
               <div style={{ marginBottom: 12 }}>
-                <label style={labelStyle}>{t('contacts.drawer_to')}</label>
-                <input type="email" className="form-input" value={toEmail} readOnly title="Recipient comes from the creator profile and cannot be changed here" />
+                <label htmlFor="contact-to" style={labelStyle}>{t('contacts.drawer_to')}</label>
+                <input id="contact-to" type="email" className="form-input" value={toEmail} readOnly title="Recipient comes from the creator profile and cannot be changed here" />
               </div>
 
               {mailboxes.length > 0 && (
                 <div style={{ marginBottom: 12 }}>
-                  <label style={labelStyle}>{t('contacts.drawer_mailbox')}</label>
-                  <select className="form-select" value={mailboxId} onChange={e => setMailboxId(e.target.value)}>
+                  <label htmlFor="contact-mailbox" style={labelStyle}>{t('contacts.drawer_mailbox')}</label>
+                  <select id="contact-mailbox" className="form-select" value={mailboxId} onChange={e => setMailboxId(e.target.value)}>
                     <option value="">{t('contacts.drawer_mailbox_default')}</option>
                     {mailboxes.map(m => (
                       <option key={m.id} value={m.id}>
@@ -287,16 +287,16 @@ export default function ContactThreadDrawer({ contact, campaignId, onClose, onCh
                 </div>
               )}
               <div style={{ marginBottom: 12 }}>
-                <label style={labelStyle}>{t('contacts.email_subject_label')}</label>
-                <input className="form-input" value={subject} onChange={e => setSubject(e.target.value)} />
+                <label htmlFor="contact-subject" style={labelStyle}>{t('contacts.email_subject_label')}</label>
+                <input id="contact-subject" className="form-input" value={subject} onChange={e => setSubject(e.target.value)} />
               </div>
               <div style={{ marginBottom: 12 }}>
-                <label style={labelStyle}>{t('contacts.email_body_label')}</label>
-                <textarea className="form-textarea" style={{ minHeight: 260 }} value={body} onChange={e => setBody(e.target.value)} />
+                <label htmlFor="contact-body" style={labelStyle}>{t('contacts.email_body_label')}</label>
+                <textarea id="contact-body" className="form-textarea" style={{ minHeight: 260 }} value={body} onChange={e => setBody(e.target.value)} />
               </div>
 
               <div style={{ padding: 12, background: 'var(--bg-elevated)', borderRadius: 6, marginBottom: 12 }}>
-                <label style={labelStyle}>{t('contacts.drawer_schedule_label')}</label>
+                <label htmlFor="contact-schedule" style={labelStyle}>{t('contacts.drawer_schedule_label')}</label>
                 {contact.scheduled_send_at ? (
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                     <span className="badge badge-purple">🕒 {new Date(contact.scheduled_send_at).toLocaleString()}</span>

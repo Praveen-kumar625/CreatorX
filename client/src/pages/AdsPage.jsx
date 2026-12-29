@@ -3,12 +3,14 @@ import React, { useState } from 'react';
 import { api } from '../api/client';
 import { useToast } from '../components/Toast';
 import { useI18n, enumLabel } from '../i18n';
+import { usePermissions } from '../PermissionContext';
 import FormField from '../components/FormField';
 import { formatINR, formatUsdCentsAsINR, USD_TO_INR_RATE } from '../utils/currency';
 
 export default function AdsPage() {
   const toast = useToast();
   const { t } = useI18n();
+  const { can } = usePermissions();
   const [form, setForm] = useState({
     brand: '',
     product_url: '',
@@ -124,7 +126,7 @@ export default function AdsPage() {
             </div>
           </fieldset>
 
-          <button className="btn btn-primary" style={{ width: '100%', marginTop: 12 }} onClick={handleGenerate} disabled={busy}>
+          <button className="btn btn-primary" style={{ width: '100%', marginTop: 12 }} onClick={handleGenerate} disabled={busy || !can('agent.run')}>
             {busy ? t('ads.running') : t('ads.run')}
           </button>
           <p style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 8 }}>

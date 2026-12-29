@@ -6,6 +6,7 @@ import { useCampaign } from '../CampaignContext';
 import { useWorkspace } from '../WorkspaceContext';
 import { useToast } from '../components/Toast';
 import { useI18n } from '../i18n';
+import { usePermissions } from '../PermissionContext';
 
 function isTransientReadError(error) {
   return error?.code === 'NETWORK'
@@ -93,6 +94,7 @@ function normalizeInspected(full) {
  * instance (the server replays terminal state and closes rather than hanging).
  */
 export default function ConductorPage() {
+  const { can } = usePermissions();
   const [goal, setGoal] = useState('');
   const [currentPlan, setCurrentPlan] = useState(null);
   const [isPlanning, setIsPlanning] = useState(false);
@@ -647,7 +649,7 @@ export default function ConductorPage() {
           <button
             className="btn btn-primary"
             onClick={handlePlan}
-            disabled={isPlanning || !goal.trim()}
+            disabled={isPlanning || !goal.trim() || !can('agent.run')}
           >
             {isPlanning ? `${t('conductor.thinking')} (${planElapsed}s)` : t('conductor.build_plan')}
           </button>
@@ -758,9 +760,11 @@ export default function ConductorPage() {
             </div>
           )}
           <div className="btn-group">
-            <button className="btn btn-primary" onClick={() => handleApprove(awaitingGate)} disabled={isRunning}>
-              {isRunning ? t('conductor.running') : awaitingGate ? t('conductor.requires_approval') : t('conductor.approve_run')}
-            </button>
+            {can('agent.run') && (
+              <button className="btn btn-primary" onClick={() => handleApprove(awaitingGate)} disabled={isRunning}>
+                {isRunning ? t('conductor.running') : awaitingGate ? t('conductor.requires_approval') : t('conductor.approve_run')}
+              </button>
+            )}
             <button className="btn btn-secondary" onClick={() => { setCurrentPlan(null); setGoal(''); }} disabled={isRunning}>
               {t('common.cancel')}
             </button>

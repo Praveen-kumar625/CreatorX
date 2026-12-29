@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import { api } from '../api/client';
 import { useToast } from '../components/Toast';
 import { useI18n } from '../i18n';
+import { usePermissions } from '../PermissionContext';
 
 const SOURCES = [
   { value: 'steam', label: 'Steam', placeholder: 'e.g. 12210 (GTA V)' },
@@ -17,6 +18,7 @@ const SOURCES = [
 // Agents → review-miner.
 export default function ReviewsPage() {
   const { t } = useI18n();
+  const { can } = usePermissions();
   const toast = useToast();
 
   const [source, setSource] = useState('steam');
@@ -143,7 +145,7 @@ export default function ReviewsPage() {
           </div>
           <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 8 }}>{t('reviews.harvest_hint')}</p>
           <div style={{ marginTop: 12 }}>
-            <button type="submit" className="btn btn-primary" disabled={busy}>
+            <button type="submit" className="btn btn-primary" disabled={busy || !can('agent.run')}>
               {busy ? t('reviews.harvesting') : t('reviews.harvest_btn')}
             </button>
           </div>
@@ -154,6 +156,7 @@ export default function ReviewsPage() {
         <div className="card" style={{ marginBottom: 16 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
             <h3 style={{ margin: 0, fontSize: 16 }}>{t('reviews.summary_title')}</h3>
+            {can('agent.run') && (
             <button
               className="btn btn-primary btn-sm"
               onClick={() => {
@@ -174,6 +177,7 @@ export default function ReviewsPage() {
             >
               {t('reviews.run_miner_btn')}
             </button>
+            )}
           </div>
           <div className="stats-grid">
             <div className="stat-card">

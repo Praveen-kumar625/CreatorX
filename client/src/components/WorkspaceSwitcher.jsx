@@ -45,7 +45,7 @@ export default function WorkspaceSwitcher() {
   }
 
   return (
-    <div ref={rootRef} style={{ position: 'relative', padding: '14px 16px', borderBottom: '1px solid var(--border)' }}>
+    <div ref={rootRef} className="workspace-switcher" style={{ position: 'relative', padding: '14px 16px', borderBottom: '1px solid var(--border)' }}>
       <button
         ref={triggerRef}
         type="button"
@@ -68,7 +68,7 @@ export default function WorkspaceSwitcher() {
         }}>
           {(currentWorkspace.name || '?').charAt(0).toUpperCase()}
         </div>
-        <div style={{ flex: 1, minWidth: 0 }}>
+        <div className="workspace-switcher-copy" style={{ flex: 1, minWidth: 0 }}>
           <div style={{ fontSize: 13, fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
             {currentWorkspace.name}
           </div>
@@ -76,13 +76,13 @@ export default function WorkspaceSwitcher() {
             {t(`roles.${currentWorkspace.role || 'member'}`)}
           </div>
         </div>
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="14" height="14" style={{ opacity: 0.5, transform: showMenu ? 'rotate(180deg)' : 'none', transition: 'transform 0.15s' }}>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="14" height="14" className="workspace-switcher-chevron" style={{ opacity: 0.5, transform: showMenu ? 'rotate(180deg)' : 'none', transition: 'transform 0.15s' }}>
           <polyline points="6 9 12 15 18 9"/>
         </svg>
       </button>
 
       {showMenu && (
-        <div role="menu" style={{
+        <div role="menu" className="workspace-switcher-menu" style={{
           position: 'absolute', top: '100%', left: 8, right: 8, marginTop: 4,
           background: 'var(--bg-secondary)', border: '1.5px solid var(--ink)', color: 'var(--ink)',
           borderRadius: 8, padding: 4, zIndex: 120,

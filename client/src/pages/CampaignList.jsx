@@ -5,6 +5,7 @@ import { useNavigate } from 'react-router-dom';
 import { api } from '../api/client';
 import { useToast } from '../components/Toast';
 import { useI18n } from '../i18n';
+import { usePermissions } from '../PermissionContext';
 import Modal from '../components/Modal';
 import FormField from '../components/FormField';
 import ErrorCard from '../components/ErrorCard';
@@ -22,6 +23,7 @@ const PLATFORM_OPTIONS = [
 
 export default function CampaignList() {
   const { t } = useI18n();
+  const { can } = usePermissions();
   const [campaigns, setCampaigns] = useState([]);
   const [showCreate, setShowCreate] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -50,10 +52,12 @@ export default function CampaignList() {
           <h2>{t('campaigns.title')}</h2>
           <p>{t('campaigns.subtitle')}</p>
         </div>
-        <button className="btn btn-primary" onClick={() => setShowCreate(true)}>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="16" height="16"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-          {t('campaigns.new_campaign')}
-        </button>
+        {can('campaign.create') && (
+          <button className="btn btn-primary" onClick={() => setShowCreate(true)}>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="16" height="16"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            {t('campaigns.new_campaign')}
+          </button>
+        )}
       </div>
 
       {loading ? (
@@ -65,7 +69,7 @@ export default function CampaignList() {
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg>
           <h4>{t('campaigns.no_campaigns')}</h4>
           <p>{t('campaigns.no_campaigns_hint')}</p>
-          <button className="btn btn-primary" onClick={() => setShowCreate(true)}>{t('campaigns.create_campaign')}</button>
+          {can('campaign.create') && <button className="btn btn-primary" onClick={() => setShowCreate(true)}>{t('campaigns.create_campaign')}</button>}
         </div>
       ) : (
         <div className="responsive-cards-xl">

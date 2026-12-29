@@ -4,6 +4,7 @@ import { api } from '../api/client';
 import { useToast } from '../components/Toast';
 import { useI18n, enumLabel } from '../i18n';
 import { useCampaign } from '../CampaignContext';
+import { usePermissions } from '../PermissionContext';
 
 const PLATFORMS = ['youtube', 'instagram', 'tiktok', 'x', 'reddit'];
 
@@ -18,6 +19,7 @@ const PLATFORMS = ['youtube', 'instagram', 'tiktok', 'x', 'reddit'];
 //   GET  /api/discovery/jobs/:id → { id, status, progress?, result_count, results: [...] }
 export default function DiscoveryPage() {
   const { t } = useI18n();
+  const { can } = usePermissions();
   const toast = useToast();
   const { selectedCampaignId, campaigns } = useCampaign();
 
@@ -212,9 +214,11 @@ export default function DiscoveryPage() {
         </div>
 
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 8 }}>
-          <button className="btn btn-primary" onClick={handleStart} disabled={running}>
-            {running ? t('discovery.starting') : t('discovery.start')}
-          </button>
+          {can('discovery.start') && (
+            <button className="btn btn-primary" onClick={handleStart} disabled={running}>
+              {running ? t('discovery.starting') : t('discovery.start')}
+            </button>
+          )}
           {activeCampaign && (
             <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
               {t('discovery.target_campaign', { name: activeCampaign.name })}
@@ -255,6 +259,7 @@ export default function DiscoveryPage() {
                   {t('discovery.selected_count', { count: selectedIds.size })}
                 </span>
               )}
+              {can('data.export') && (
               <button
                 className="btn btn-secondary btn-sm"
                 onClick={handleExportCsv}
@@ -263,6 +268,8 @@ export default function DiscoveryPage() {
               >
                 {t('discovery.export_csv')}
               </button>
+              )}
+              {can('kol.create') && (
               <button
                 className="btn btn-secondary btn-sm"
                 onClick={handleSaveToDb}
@@ -271,6 +278,8 @@ export default function DiscoveryPage() {
               >
                 {t('discovery.save_to_db_btn')}
               </button>
+              )}
+              {can('kol.create') && (
               <button
                 className="btn btn-primary btn-sm"
                 onClick={handleBulkAdd}
@@ -278,6 +287,7 @@ export default function DiscoveryPage() {
               >
                 {importing ? t('common.loading') : t('discovery.bulk_add_btn')}
               </button>
+              )}
             </div>
           </div>
           <div className="table-container">

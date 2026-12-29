@@ -124,7 +124,7 @@ export default function LandingPage() {
         <div className="landing-footer-links">
           <a href="https://github.com/Praveen-kumar625/CreatorX" target="_blank" rel="noopener noreferrer">{t('landing.github')}</a>
           <a href={`${API_BASE}/docs`} target="_blank" rel="noopener noreferrer">{t('landing.api_docs')}</a>
-          <a href="mailto:contact@CreatorXes.com">{t('landing.contact')}</a>
+          <a href="https://github.com/Praveen-kumar625/CreatorX/issues" target="_blank" rel="noopener noreferrer">{t('landing.contact')}</a>
         </div>
         <AuthorCredit variant="footer" label="Designed & built by" />
         <p className="author-colophon">Set in ink, chartreuse &amp; conviction — signed <span>Praveen Kumar Jayswal</span></p>

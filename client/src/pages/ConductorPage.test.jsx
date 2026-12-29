@@ -63,6 +63,7 @@ import { api } from '../api/client';
 import { I18nProvider } from '../i18n';
 import { CampaignContext } from '../CampaignContext';
 import ConductorPage from './ConductorPage';
+import { PermissionContext, createPermissionValue } from '../PermissionContext';
 
 const PLAN = {
   steps: [
@@ -76,7 +77,9 @@ function pageElement() {
   return (
     <I18nProvider>
       <CampaignContext.Provider value={{ campaigns: [], selectedCampaignId: '', selectedCampaign: null }}>
-        <ConductorPage />
+        <PermissionContext.Provider value={createPermissionValue({ role: 'editor', permissions: ['agent.run', 'data.read'] })}>
+          <ConductorPage />
+        </PermissionContext.Provider>
       </CampaignContext.Provider>
     </I18nProvider>
   );

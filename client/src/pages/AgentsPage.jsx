@@ -4,11 +4,13 @@ import { api } from '../api/client';
 import { formatUsdCentsAsINR } from '../utils/currency';
 import { useToast } from '../components/Toast';
 import { useI18n, enumLabel } from '../i18n';
+import { usePermissions } from '../PermissionContext';
 import Modal from '../components/Modal';
 import FormField from '../components/FormField';
 
 export default function AgentsPage() {
   const { t } = useI18n();
+  const { can } = usePermissions();
   const [agents, setAgents] = useState([]);
   const [runs, setRuns] = useState([]);
   const [cost, setCost] = useState(null);
@@ -192,7 +194,7 @@ export default function AgentsPage() {
                     <div style={{ fontWeight: 600, fontSize: 15 }}>{a.name}</div>
                     <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{t('agents.version_line', { version: a.version, id: a.id })}</div>
                   </div>
-                  <button className="btn btn-primary btn-sm" onClick={() => { setRunningAgentId(a.id); setRunInput(sampleInputFor(a)); }}>{t('agents.run_btn')}</button>
+                  {can('agent.run') && <button className="btn btn-primary btn-sm" onClick={() => { setRunningAgentId(a.id); setRunInput(sampleInputFor(a)); }}>{t('agents.run_btn')}</button>}
                 </div>
                 <p style={{ fontSize: 13, color: 'var(--text-secondary)', margin: '6px 0', lineHeight: 1.4 }}>{a.description}</p>
                 <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
@@ -206,7 +208,7 @@ export default function AgentsPage() {
         }
       </div>
 
-      {runningAgentId && (
+      {runningAgentId && can('agent.run') && (
         <Modal onClose={() => setRunningAgentId(null)} labelledBy="agents-run-modal-title" style={{ maxWidth: 680 }}>
             <div className="modal-header">
               <h3 id="agents-run-modal-title">{t('agents.modal_title', { id: runningAgentId })}</h3>

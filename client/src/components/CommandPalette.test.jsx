@@ -11,13 +11,16 @@ import { api } from '../api/client';
 import CommandPalette from './CommandPalette';
 import { I18nProvider } from '../i18n';
 import { AuthContext } from '../AuthContext';
+import { PermissionContext, createPermissionValue } from '../PermissionContext';
 
 function wrap(ui, { user = { role: 'editor', email: 'x@y.z' } } = {}) {
   return render(
     <MemoryRouter>
       <I18nProvider>
         <AuthContext.Provider value={{ user, login: () => {}, logout: () => {}, setSessionFromApi: () => {} }}>
-          {ui}
+          <PermissionContext.Provider value={createPermissionValue({ role: user.role, permissions: user.role === 'admin' ? ['user.manage'] : [] })}>
+            {ui}
+          </PermissionContext.Provider>
         </AuthContext.Provider>
       </I18nProvider>
     </MemoryRouter>
@@ -56,6 +59,7 @@ describe('CommandPalette', () => {
     // Invite Codes + Apify Runs should be present
     expect(screen.getByText(/invite codes/i)).toBeInTheDocument();
     expect(screen.getByText(/apify runs/i)).toBeInTheDocument();
+    expect(screen.getByText(/^users$/i)).toBeInTheDocument();
   });
 
   it('hides admin-only entries for non-admin users', () => {
@@ -63,6 +67,8 @@ describe('CommandPalette', () => {
     act(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', metaKey: true })));
     expect(screen.queryByText(/invite codes/i)).toBeNull();
     expect(screen.queryByText(/apify runs/i)).toBeNull();
+    // No user.manage permission -> no /users entry either.
+    expect(screen.queryByText(/^users$/i)).toBeNull();
   });
 
   it('filters items as the user types', async () => {

@@ -147,7 +147,7 @@ function buildOpenApiSpec(basePath = '/CreatorX') {
         get: { tags: ['auth'], summary: 'Get current user', responses: { '200': { description: 'Current user' } } },
       },
       '/auth/permissions': {
-        get: { tags: ['auth'], summary: 'Get permissions for current user', responses: { '200': { description: 'Permissions list' } } },
+        get: { tags: ['auth'], summary: 'Get effective permissions for current user in the current workspace (X-Workspace-Id header; platform permissions follow the global role)', responses: { '200': { description: 'Effective role and permissions, plus workspace/global role scopes' }, '404': { description: 'Workspace not found or caller is not a member' } } },
       },
       '/auth/roles': {
         get: { tags: ['auth'], summary: 'List available roles', security: [], responses: { '200': { description: 'Roles' } } },
@@ -340,4 +340,22 @@ function swaggerUiHtml(specUrl) {
 </html>`;
 }
 
-module.exports = { buildOpenApiSpec, swaggerUiHtml };
+/**
+ * Whether /api/docs + /api/openapi.json require authentication.
+ *
+ * The spec is a map of the API surface, so in production it is gated by
+ * default: any signed-in user can read it (the session cookie rides along
+ * on a browser navigation, and Swagger UI's same-origin spec fetch), but
+ * anonymous visitors cannot enumerate endpoints. Deployments that want
+ * intentionally public docs — the landing page links to /api/docs — set
+ * ALLOW_PUBLIC_API_DOCS=true to reopen both routes. Outside production the
+ * docs stay open for local development.
+ *
+ * Both routes must share this decision: gating the HTML page while leaving
+ * openapi.json public would be theatre.
+ */
+function apiDocsRequireAuth(env = process.env) {
+  return env.NODE_ENV === 'production' && env.ALLOW_PUBLIC_API_DOCS !== 'true';
+}
+
+module.exports = { buildOpenApiSpec, swaggerUiHtml, apiDocsRequireAuth };

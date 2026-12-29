@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { useI18n } from '../i18n';
 import Modal from './Modal';
 import { useAuth } from '../AuthContext';
+import { usePermissions } from '../PermissionContext';
 import { api } from '../api/client';
 
 // Cmd-K / Ctrl-K command palette. Lists every nav destination plus quick
@@ -42,6 +43,10 @@ export default function CommandPalette() {
   }, [open]);
 
   const isAdmin = user?.role === 'admin';
+  // /users follows the effective user.manage permission (same gate as the
+  // sidebar), not the global role; invite-codes/apify stay platform-admin.
+  const { can } = usePermissions();
+  const canManageUsers = can('user.manage');
 
   const items = useMemo(() => {
     // Mirrors the sidebar nav, plus extra quick actions. Adding a new entry
@@ -61,12 +66,16 @@ export default function CommandPalette() {
       { id: 'nav:roi',         label: t('nav.roi'),          kind: 'nav', path: '/roi' },
       { id: 'nav:contacts',    label: t('nav.contacts'),     kind: 'nav', path: '/contacts' },
       { id: 'nav:kol-database', label: t('nav.kol_database'), kind: 'nav', path: '/kol-database' },
+      { id: 'nav:marketplace', label: t('nav.marketplace'), kind: 'nav', path: '/marketplace' },
+      { id: 'nav:intel', label: t('nav.intel'), kind: 'nav', path: '/intel' },
       { id: 'nav:discovery',   label: t('nav.discovery'),    kind: 'nav', path: '/discovery' },
       { id: 'nav:reviews',     label: t('nav.reviews'),      kind: 'nav', path: '/reviews' },
       { id: 'nav:changelog',   label: t('nav.changelog'),    kind: 'nav', path: '/changelog' },
-      { id: 'nav:users',       label: t('nav.users'),        kind: 'nav', path: '/users' },
       { id: 'nav:workspace',   label: t('nav.workspace_settings'), kind: 'nav', path: '/workspace/settings' },
     ];
+    if (canManageUsers) {
+      base.push({ id: 'nav:users', label: t('nav.users'), kind: 'nav', path: '/users' });
+    }
     if (isAdmin) {
       base.push(
         { id: 'nav:invite-codes', label: t('nav.invite_codes'), kind: 'nav', path: '/invite-codes' },
@@ -80,7 +89,7 @@ export default function CommandPalette() {
       { id: 'action:logout',  label: t('auth.sign_out'),         kind: 'action', run: () => logout() },
     );
     return base;
-  }, [t, isAdmin, setLang, availableLangs, logout]);
+  }, [t, isAdmin, canManageUsers, setLang, availableLangs, logout]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();

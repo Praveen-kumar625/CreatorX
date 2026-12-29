@@ -2,6 +2,7 @@
 import React, { useState, useEffect } from 'react';
 import { api } from '../api/client';
 import { useAuth } from '../AuthContext';
+import { usePermissions } from '../PermissionContext';
 import { useToast } from '../components/Toast';
 import { useConfirm } from '../components/ConfirmDialog';
 import { useI18n, enumLabel } from '../i18n';
@@ -12,27 +13,29 @@ export default function UsersPage() {
   const { user: currentUser } = useAuth();
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [myPerms, setMyPerms] = useState(null);
   const [roles, setRoles] = useState([]);
+  // Effective permissions come from PermissionContext (one shared
+  // getMyPermissions fetch for the whole app) instead of a page-local one.
+  const { role: myRole, permissions: myPermissions, can, loading: permsLoading } = usePermissions();
+  const myPerms = { role: myRole, permissions: myPermissions };
   const toast = useToast();
   const { confirm: confirmDialog, prompt: promptDialog } = useConfirm();
 
-  useEffect(() => {
-    loadAll();
-  }, []);
+  const isAdmin = can('user.manage');
 
-  const isAdmin = myPerms?.permissions?.includes('user.manage');
+  useEffect(() => {
+    if (!permsLoading) loadAll();
+    // Reload when the effective permission set arrives/changes (e.g. the
+    // context resolves after mount, or the workspace switches).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [permsLoading, isAdmin]);
 
   async function loadAll() {
     setLoading(true);
     try {
-      const [permRes, rolesRes] = await Promise.all([
-        api.getMyPermissions(),
-        api.getRoles(),
-      ]);
-      setMyPerms(permRes);
+      const rolesRes = await api.getRoles();
       setRoles(rolesRes.roles || []);
-      if (permRes.permissions?.includes('user.manage')) {
+      if (isAdmin) {
         const u = await api.listUsers();
         setUsers(u);
       }
@@ -98,7 +101,7 @@ export default function UsersPage() {
     }
   }
 
-  if (loading) {
+  if (loading || permsLoading) {
     return (
       <div className="page-container fade-in">
         <div className="page-header"><h2>{t('users.title')}</h2></div>
@@ -136,7 +139,7 @@ export default function UsersPage() {
           <h2>{t('users.title_management')}</h2>
           <p>{t('users.subtitle')}</p>
         </div>
-        <button className="btn btn-primary" onClick={handleInvite}>{t('users.invite_user')}</button>
+        {can('user.invite') && <button className="btn btn-primary" onClick={handleInvite}>{t('users.invite_user')}</button>}
       </div>
 
       <div className="stats-grid">
@@ -197,9 +200,11 @@ export default function UsersPage() {
                       <button type="button" className="btn btn-sm btn-secondary" onClick={() => handleChangeRole(u)} disabled={u.id === currentUser?.id} title={u.id === currentUser?.id ? 'You cannot change your own role' : undefined} aria-disabled={u.id === currentUser?.id}>
                         {t('users.btn_change_role')}
                       </button>
-                      <button type="button" className="btn btn-sm btn-danger" onClick={() => handleDelete(u)} disabled={u.id === currentUser?.id} title={u.id === currentUser?.id ? 'You cannot delete your own account here' : undefined} aria-disabled={u.id === currentUser?.id}>
-                        {t('users.btn_delete')}
-                      </button>
+                      {can('user.delete') && (
+                        <button type="button" className="btn btn-sm btn-danger" onClick={() => handleDelete(u)} disabled={u.id === currentUser?.id} title={u.id === currentUser?.id ? 'You cannot delete your own account here' : undefined} aria-disabled={u.id === currentUser?.id}>
+                          {t('users.btn_delete')}
+                        </button>
+                      )}
                     </div>
                   </td>
                 </tr>

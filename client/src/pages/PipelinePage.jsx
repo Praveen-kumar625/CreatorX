@@ -6,6 +6,7 @@ import { useWorkspace } from '../WorkspaceContext';
 import { useToast } from '../components/Toast';
 import { useConfirm } from '../components/ConfirmDialog';
 import { useI18n, enumLabel } from '../i18n';
+import { usePermissions } from '../PermissionContext';
 import ErrorCard from '../components/ErrorCard';
 import Modal from '../components/Modal';
 import FormField from '../components/FormField';
@@ -48,6 +49,7 @@ function StageProgress({ currentStage, t }) {
 
 export default function PipelinePage() {
   const { t } = useI18n();
+  const { can, isAdmin } = usePermissions();
   const { selectedCampaignId } = useCampaign();
   const { currentWorkspace, currentId: currentWorkspaceId, refresh: refreshWorkspaces } = useWorkspace();
   const toast = useToast();
@@ -299,6 +301,7 @@ export default function PipelinePage() {
 
       {tab === 'pipeline' && (
         <>
+          {can('kol.create') && (
           <div className="card" style={{ marginBottom: '20px' }}>
             <h3 style={{ marginBottom: '12px', fontSize: '15px' }}>{t('pipeline.add_url_title')}</h3>
             <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
@@ -318,6 +321,7 @@ export default function PipelinePage() {
               {t('pipeline.url_hint')}
             </p>
           </div>
+          )}
 
           <div className="stats-grid" style={{ marginBottom: '20px' }}>
             <div className="stat-card"><div><div className="stat-value">{activeJobs.length}</div><div className="stat-label">{t('pipeline.stat_processing')}</div></div></div>
@@ -437,7 +441,7 @@ export default function PipelinePage() {
                       <input
                         type="checkbox"
                         checked={checked}
-                        disabled={!enabled}
+                        disabled={!enabled || !can('discovery.start')}
                         onChange={() => togglePlatform(p.id)}
                       />
                       <span style={{ textTransform: 'capitalize', fontWeight: checked ? 600 : 400 }}>{p.id}</span>
@@ -452,6 +456,7 @@ export default function PipelinePage() {
                 <label style={{ fontSize: '12px', color: 'var(--text-muted)', display: 'block', marginBottom: '4px' }}>{t('pipeline.discovery_keywords')}</label>
                 <input
                   type="text"
+                  disabled={!can('discovery.start')}
                   value={discoveryKeywords}
                   onChange={e => { discoveryTouchedRef.current = true; setDiscoveryKeywords(e.target.value); }}
                   style={{ width: '100%', padding: '8px 12px', borderRadius: '6px', border: '1px solid var(--border)', background: 'var(--bg-elevated)', color: 'var(--text-primary)', fontSize: '13px' }}
@@ -461,11 +466,13 @@ export default function PipelinePage() {
                 <label style={{ fontSize: '12px', color: 'var(--text-muted)', display: 'block', marginBottom: '4px' }}>{t('pipeline.discovery_subs_min')}</label>
                 <input
                   type="number"
+                  disabled={!can('discovery.start')}
                   value={discoveryMinSubs}
                   onChange={e => { discoveryTouchedRef.current = true; setDiscoveryMinSubs(parseInt(e.target.value) || 1000); }}
                   style={{ width: '120px', padding: '8px 12px', borderRadius: '6px', border: '1px solid var(--border)', background: 'var(--bg-elevated)', color: 'var(--text-primary)', fontSize: '13px' }}
                 />
               </div>
+              {isAdmin && (
               <button
                 className="btn btn-secondary"
                 onClick={saveDiscoveryDefaults}
@@ -474,9 +481,12 @@ export default function PipelinePage() {
               >
                 <span aria-hidden="true">💾</span>
               </button>
-              <button className="btn btn-primary" onClick={handleStartDiscovery} disabled={discovering}>
-                {discovering ? t('pipeline.working') : <><Search className="icon-inline" aria-hidden="true" /> {t('pipeline.discovery_run')}</>}
-              </button>
+              )}
+              {can('discovery.start') && (
+                <button className="btn btn-primary" onClick={handleStartDiscovery} disabled={discovering}>
+                  {discovering ? t('pipeline.working') : <><Search className="icon-inline" aria-hidden="true" /> {t('pipeline.discovery_run')}</>}
+                </button>
+              )}
             </div>
           </div>
 
@@ -492,7 +502,7 @@ export default function PipelinePage() {
                 </div>
                 <div style={{ display: 'flex', gap: '8px' }}>
                   <button className="btn btn-secondary" onClick={() => handleViewDiscovery(job)} style={{ padding: '4px 12px', fontSize: '12px' }}>{t('pipeline.discovery_view')}</button>
-                  {job.status === 'complete' && job.total_found > 0 && (
+                  {job.status === 'complete' && job.total_found > 0 && can('kol.create') && (
                     <button className="btn btn-primary" onClick={() => handleProcessDiscovery(job.id)} disabled={loading} style={{ padding: '4px 12px', fontSize: '12px' }}>
                       {t('pipeline.discovery_process')}
                     </button>
@@ -557,6 +567,7 @@ export default function PipelinePage() {
 
 function EmailReviewModal({ job, onApprove, onReject, onClose, loading }) {
   const { t } = useI18n();
+  const { can } = usePermissions();
   const toast = useToast();
   const [subject, setSubject] = useState(job.email_subject || '');
   const [body, setBody] = useState(job.email_body || '');
@@ -626,6 +637,7 @@ function EmailReviewModal({ job, onApprove, onReject, onClose, loading }) {
           <input
             type="email"
             className="form-input"
+            disabled={!can('contact.update')}
             value={emailTo}
             onChange={e => setEmailTo(e.target.value)}
             placeholder={t('pipeline.prompt_email_placeholder')}
@@ -636,6 +648,7 @@ function EmailReviewModal({ job, onApprove, onReject, onClose, loading }) {
           <input
             type="text"
             className="form-input"
+            disabled={!can('contact.update')}
             value={subject}
             onChange={e => setSubject(e.target.value)}
           />
@@ -644,6 +657,7 @@ function EmailReviewModal({ job, onApprove, onReject, onClose, loading }) {
         <FormField label={t('pipeline.modal_body')} style={{ marginBottom: '16px' }}>
           <textarea
             className="form-textarea"
+            disabled={!can('contact.update')}
             value={body}
             onChange={e => setBody(e.target.value)}
             rows={12}
@@ -652,14 +666,18 @@ function EmailReviewModal({ job, onApprove, onReject, onClose, loading }) {
         </FormField>
 
         <div style={{ display: 'flex', justifyContent: 'space-between', gap: '10px' }}>
-          <button className="btn btn-secondary" onClick={() => onReject(job)} disabled={busy}>
-            {t('pipeline.modal_regenerate')}
-          </button>
+          {can('contact.update') ? (
+            <button className="btn btn-secondary" onClick={() => onReject(job)} disabled={busy}>
+              {t('pipeline.modal_regenerate')}
+            </button>
+          ) : <span />}
           <div style={{ display: 'flex', gap: '10px' }}>
             <button className="btn btn-secondary" onClick={onClose} disabled={busy}>{t('pipeline.modal_cancel')}</button>
-            <button className="btn btn-primary" onClick={handleSaveAndApprove} disabled={busy || !emailTo}>
-              {busy ? t('pipeline.modal_sending') : t('pipeline.modal_approve')}
-            </button>
+            {can('email.approve') && (
+              <button className="btn btn-primary" onClick={handleSaveAndApprove} disabled={busy || !emailTo}>
+                {busy ? t('pipeline.modal_sending') : t('pipeline.modal_approve')}
+              </button>
+            )}
           </div>
         </div>
 
@@ -758,6 +776,7 @@ function formatNumber(n) {
 }
 
 function EmailTasksPane({ tasks, stats, onRetry, onSyncStatus, t }) {
+  const { can } = usePermissions();
   const pending = tasks.pending || [];
   const recent = tasks.recent || [];
   const scheduled = tasks.scheduled || [];
@@ -787,7 +806,7 @@ function EmailTasksPane({ tasks, stats, onRetry, onSyncStatus, t }) {
         </div>
       </div>
 
-      {onSyncStatus && (
+      {onSyncStatus && can('data.sync') && (
         <div style={{ marginBottom: 12, textAlign: 'right' }}>
           <button className="btn btn-secondary btn-sm" onClick={onSyncStatus}>
             🧹 {t('pipeline.email_sync_status')}
@@ -839,7 +858,7 @@ function EmailTasksPane({ tasks, stats, onRetry, onSyncStatus, t }) {
                       {c.send_error || c.bounce_reason || '-'}
                     </td>
                     <td>
-                      {(c.status === 'failed' || c.status === 'bounced') && (
+                      {(c.status === 'failed' || c.status === 'bounced') && can('email.send') && (
                         <button className="btn btn-secondary btn-sm" onClick={() => onRetry(c.id)}>
                           🔁 {t('pipeline.email_retry')}
                         </button>

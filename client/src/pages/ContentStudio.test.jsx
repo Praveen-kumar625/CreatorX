@@ -46,10 +46,11 @@ vi.mock('../components/ConfirmDialog', () => ({ useConfirm: () => ({ confirm: vi
 
 import { api } from '../api/client';
 import { I18nProvider } from '../i18n';
+import { PermissionContext, createPermissionValue } from '../PermissionContext';
 import ContentStudio from './ContentStudio';
 
 function renderPage() {
-  return render(<I18nProvider><ContentStudio /></I18nProvider>);
+  return render(<I18nProvider><PermissionContext.Provider value={createPermissionValue({ role: 'editor', permissions: ['agent.run', 'content.create', 'content.read', 'content.update'] })}><ContentStudio /></PermissionContext.Provider></I18nProvider>);
 }
 
 async function generateText(user, output = { title: 'Hello title', body: 'Hello body', hashtags: ['#x'] }) {

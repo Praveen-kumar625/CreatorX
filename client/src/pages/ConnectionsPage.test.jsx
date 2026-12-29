@@ -31,10 +31,11 @@ vi.mock('../components/ByokCard', () => ({ default: () => null }));
 
 import { api } from '../api/client';
 import { I18nProvider } from '../i18n';
+import { PermissionContext, createPermissionValue } from '../PermissionContext';
 import ConnectionsPage from './ConnectionsPage';
 
 function renderPage() {
-  return render(<I18nProvider><ConnectionsPage /></I18nProvider>);
+  return render(<I18nProvider><PermissionContext.Provider value={createPermissionValue({ role: 'admin', permissions: ['mailbox.manage', 'connection.manage', 'content.delete', 'data.read'] })}><ConnectionsPage /></PermissionContext.Provider></I18nProvider>);
 }
 
 beforeEach(() => {

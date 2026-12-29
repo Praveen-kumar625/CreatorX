@@ -38,11 +38,12 @@ vi.mock('../components/Toast', () => ({ useToast: () => toastSpies }));
 import { api } from '../api/client';
 import { I18nProvider } from '../i18n';
 import AgentsPage from './AgentsPage';
+import { PermissionContext, createPermissionValue } from '../PermissionContext';
 
 const AGENT = { id: 'research', name: 'Research Agent', version: '1.0', description: 'Researches', capabilities: ['web'] };
 
 function renderPage() {
-  return render(<I18nProvider><AgentsPage /></I18nProvider>);
+  return render(<I18nProvider><PermissionContext.Provider value={createPermissionValue({ role: 'editor', permissions: ['agent.run', 'data.read'] })}><AgentsPage /></PermissionContext.Provider></I18nProvider>);
 }
 
 beforeEach(() => {

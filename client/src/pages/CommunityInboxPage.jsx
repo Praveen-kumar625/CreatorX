@@ -3,11 +3,13 @@ import React, { useState, useEffect, useRef } from 'react';
 import { api } from '../api/client';
 import { useToast } from '../components/Toast';
 import { useI18n, enumLabel } from '../i18n';
+import { usePermissions } from '../PermissionContext';
 import Modal from '../components/Modal';
 import FormField from '../components/FormField';
 
 export default function CommunityInboxPage() {
   const { t } = useI18n();
+  const { can } = usePermissions();
   const [messages, setMessages] = useState([]);
   const [byStatus, setByStatus] = useState({});
   const [statusFilter, setStatusFilter] = useState('open');
@@ -153,15 +155,21 @@ export default function CommunityInboxPage() {
           <p>{t('inbox.subtitle')}</p>
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
-          <button className="btn btn-secondary" onClick={() => setShowApifySync(true)}>
-            {t('inbox.btn_apify_sync')}
-          </button>
-          <button className="btn btn-secondary" onClick={handleClassify} disabled={classifyBusy}>
-            {classifyBusy ? t('inbox.btn_classifying') : t('inbox.btn_classify')}
-          </button>
-          <button className="btn btn-primary" onClick={handleFetch} disabled={fetchBusy}>
-            {fetchBusy ? t('inbox.btn_fetching') : t('inbox.btn_fetch')}
-          </button>
+          {can('data.sync') && (
+            <button className="btn btn-secondary" onClick={() => setShowApifySync(true)}>
+              {t('inbox.btn_apify_sync')}
+            </button>
+          )}
+          {can('agent.run') && (
+            <button className="btn btn-secondary" onClick={handleClassify} disabled={classifyBusy}>
+              {classifyBusy ? t('inbox.btn_classifying') : t('inbox.btn_classify')}
+            </button>
+          )}
+          {can('agent.run') && (
+            <button className="btn btn-primary" onClick={handleFetch} disabled={fetchBusy}>
+              {fetchBusy ? t('inbox.btn_fetching') : t('inbox.btn_fetch')}
+            </button>
+          )}
         </div>
       </div>
 
@@ -287,6 +295,7 @@ export default function CommunityInboxPage() {
               <div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
                   <label htmlFor="inbox-draft-reply" style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-muted)' }}>{t('inbox.draft_label')}</label>
+                  {can('agent.run') && (
                   <button
                     onClick={() => handleDraft(selected)}
                     disabled={draftBusy}
@@ -295,9 +304,11 @@ export default function CommunityInboxPage() {
                   >
                     {draftBusy ? t('inbox.btn_drafting') : selected.draft_reply ? t('inbox.btn_regenerate') : t('inbox.btn_generate')}
                   </button>
+                  )}
                 </div>
                 <textarea
                   id="inbox-draft-reply"
+                  disabled={!can('contact.update')}
                   value={selected.draft_reply || ''}
                   onChange={e => handleDraftEdit(e.target.value)}
                   placeholder={t('inbox.draft_placeholder')}
@@ -305,6 +316,7 @@ export default function CommunityInboxPage() {
                   className="form-textarea"
                   style={{ width: '100%', minHeight: 0, resize: 'vertical', fontFamily: 'inherit' }}
                 />
+                {can('contact.update') && (
                 <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
                   <button className="btn btn-primary" onClick={handleDraftSave}>{t('inbox.btn_save_draft')}</button>
                   {selected.status !== 'resolved' ? (
@@ -322,6 +334,7 @@ export default function CommunityInboxPage() {
                     </button>
                   )}
                 </div>
+                )}
                 <p style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 8 }}>
                   {t('inbox.footer_hint', { platform: selected.platform })}
                 </p>

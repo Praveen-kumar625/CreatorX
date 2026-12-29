@@ -4,6 +4,7 @@ import { api, csrfHeaders, API_BASE } from '../api/client';
 import { useToast } from '../components/Toast';
 import { useConfirm } from '../components/ConfirmDialog';
 import { useI18n } from '../i18n';
+import { usePermissions } from '../PermissionContext';
 import Modal from '../components/Modal';
 import FormField from '../components/FormField';
 import ErrorCard from '../components/ErrorCard';
@@ -29,6 +30,7 @@ export default function ConnectionsPage() {
   const toast = useToast();
   const { confirm: confirmDialog } = useConfirm();
   const { t } = useI18n();
+  const { can } = usePermissions();
   const connectPollRef = useRef(null);
   const gmailTimerRef = useRef(null);
   const gmailMsgHandlerRef = useRef(null);
@@ -288,6 +290,7 @@ export default function ConnectionsPage() {
       <div className="card" style={{ marginBottom: 16 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
           <h3 style={{ margin: 0 }}>{t('connections.mailbox_section')}</h3>
+          {can('mailbox.manage') && (
           <div style={{ display: 'flex', gap: 6 }}>
             <button
               className="btn btn-secondary btn-sm"
@@ -301,6 +304,7 @@ export default function ConnectionsPage() {
               + {t('connections.mailbox_add')}
             </button>
           </div>
+          )}
         </div>
         <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 0 }}>{t('connections.mailbox_hint')}</p>
 
@@ -336,12 +340,14 @@ export default function ConnectionsPage() {
                 {mb.last_error && (
                   <div style={{ fontSize: 11, color: 'var(--danger)', marginBottom: 8 }}>{mb.last_error}</div>
                 )}
-                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                  <button className="btn btn-secondary btn-sm" onClick={() => setMailboxEditor(mb)}>{t('common.edit')}</button>
-                  <button className="btn btn-secondary btn-sm" onClick={() => handleVerifyMailbox(mb.id)}>{t('connections.mailbox_verify')}</button>
-                  <button className="btn btn-secondary btn-sm" onClick={() => handleDnsCheck(mb.id)}>{t('connections.mailbox_dns_check')}</button>
-                  <button className="btn btn-secondary btn-sm" onClick={() => handleDeleteMailbox(mb.id)}>{t('common.delete')}</button>
-                </div>
+                {can('mailbox.manage') && (
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                    <button className="btn btn-secondary btn-sm" onClick={() => setMailboxEditor(mb)}>{t('common.edit')}</button>
+                    <button className="btn btn-secondary btn-sm" onClick={() => handleVerifyMailbox(mb.id)}>{t('connections.mailbox_verify')}</button>
+                    <button className="btn btn-secondary btn-sm" onClick={() => handleDnsCheck(mb.id)}>{t('connections.mailbox_dns_check')}</button>
+                    <button className="btn btn-secondary btn-sm" onClick={() => handleDeleteMailbox(mb.id)}>{t('common.delete')}</button>
+                  </div>
+                )}
               </div>
             ))}
           </div>
@@ -375,12 +381,16 @@ export default function ConnectionsPage() {
                         </span>
                       )}
                     </div>
-                    <button className="btn btn-secondary btn-sm" onClick={() => handleDisconnect(p.id)}>{t('connections.disconnect')}</button>
+                    {can('connection.manage') && <button className="btn btn-secondary btn-sm" onClick={() => handleDisconnect(p.id)}>{t('connections.disconnect')}</button>}
                   </>
-                ) : p.configured ? (
+                ) : p.configured && can('connection.manage') ? (
                   <button className="btn btn-primary btn-sm" onClick={() => handleConnect(p.id)}>
                     {t('connections.connect_cta', { platform: p.label })}
                   </button>
+                ) : p.configured ? (
+                  <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                    {t('connections.admin_setup')}
+                  </div>
                 ) : (
                   <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
                     {t('connections.admin_setup')}
@@ -423,7 +433,7 @@ export default function ConnectionsPage() {
                         }`}>{t(`calendar.status_${s.status}`)}</span>
                     </td>
                     <td>
-                      {s.status === 'pending' && (
+                      {s.status === 'pending' && can('content.delete') && (
                         <button className="btn btn-sm btn-secondary" onClick={() => handleCancelSchedule(s.id)}>{t('common.cancel')}</button>
                       )}
                       {s.status === 'complete' && s.result?.results && (

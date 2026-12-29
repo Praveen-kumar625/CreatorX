@@ -74,9 +74,46 @@ const PERMISSIONS = {
 // Legacy 'member' role == editor
 PERMISSIONS.member = PERMISSIONS.editor;
 
+// Permissions whose routes live OUTSIDE workspace context (/users,
+// /scheduler, /query — see WORKSPACE_SKIP_PREFIXES in index.js), so they are
+// decided by the global users.role, never by a workspace membership. Anyone
+// can create a workspace where they are admin; letting that grant user.* or
+// system.manage would be self-granting platform admin. Every other
+// permission is workspace-scoped and decided by the membership role.
+const PLATFORM_PERMISSIONS = new Set([
+  'user.manage', 'user.invite', 'user.delete', 'system.manage',
+]);
+
 function hasPermission(role, action) {
   const perms = PERMISSIONS[role] || PERMISSIONS.viewer;
   return perms.has(action);
+}
+
+/**
+ * The role that actually decides workspace-scoped routes for this request:
+ * the membership role in the resolved workspace when there is one, else the
+ * global user role. requirePermission and /api/auth/permissions must agree
+ * on this, or the UI gates on a role the API does not enforce (global admin
+ * who is only a viewer in the current workspace was shown admin controls).
+ */
+function effectiveRole(req) {
+  return req?.workspaceRole || req?.workspace?.role || req?.user?.role || 'viewer';
+}
+
+/**
+ * Effective permission list for UI gating, given both role scopes.
+ * Workspace-scoped permissions come from the membership role;
+ * PLATFORM_PERMISSIONS come from the global role only. With no workspace
+ * (workspaceRole null) this is just the global role's permissions.
+ */
+function effectivePermissions({ workspaceRole = null, globalRole = 'viewer' } = {}) {
+  if (!workspaceRole) return getRolePermissions(globalRole);
+  const perms = getRolePermissions(workspaceRole)
+    .filter(p => !PLATFORM_PERMISSIONS.has(p));
+  for (const p of PLATFORM_PERMISSIONS) {
+    if (hasPermission(globalRole, p)) perms.push(p);
+  }
+  return perms;
 }
 
 /**
@@ -91,7 +128,7 @@ function requirePermission(action) {
   return (req, res, next) => {
     if (!req.user) return res.status(401).json({ error: 'Authentication required' });
     // Prefer workspace-scoped role when present, fall back to global user role
-    const role = req.workspaceRole || req.user.role || 'viewer';
+    const role = effectiveRole(req);
     if (!hasPermission(role, action)) {
       return res.status(403).json({
         error: `Insufficient permissions: requires "${action}" (your role: ${role})`,
@@ -113,5 +150,8 @@ module.exports = {
   hasPermission,
   requirePermission,
   getRolePermissions,
+  effectiveRole,
+  effectivePermissions,
+  PLATFORM_PERMISSIONS,
   ROLES: ['admin', 'editor', 'viewer'],
 };
