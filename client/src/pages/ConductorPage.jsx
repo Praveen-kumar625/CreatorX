@@ -1,6 +1,7 @@
 /* Author: Praveen Kumar Jayswal */
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { api, toastApiError } from '../api/client';
+import { formatUsdCentsAsINR } from '../utils/currency';
 import { useCampaign } from '../CampaignContext';
 import { useToast } from '../components/Toast';
 import { useI18n } from '../i18n';
@@ -389,11 +390,7 @@ export default function ConductorPage() {
     }, 3000);
   }
 
-  function formatMoney(cents) {
-    if (cents == null) return '—';
-    if (cents < 100) return `${cents}¢`;
-    return `$${(cents / 100).toFixed(2)}`;
-  }
+  const formatMoney = (cents) => formatUsdCentsAsINR(cents);
 
   function phaseLabel(p) {
     switch (p.phase) {

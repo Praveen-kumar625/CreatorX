@@ -7,20 +7,16 @@ import { useToast } from '../components/Toast';
 import { useI18n } from '../i18n';
 import ErrorCard from '../components/ErrorCard';
 import { chartPalette, chartColors } from '../utils/chartTokens';
+import { formatINR, formatIndianNumber } from '../utils/currency';
 
 function formatNumber(n) {
   if (!n && n !== 0) return '-';
-  if (n >= 1_000_000) return (n / 1_000_000).toFixed(1) + 'M';
-  if (n >= 1000) return (n / 1000).toFixed(1) + 'K';
-  return String(n);
+  if (n >= 10_000_000) return (n / 10_000_000).toFixed(2).replace(/\.00$/, '') + ' Cr';
+  if (n >= 100_000) return (n / 100_000).toFixed(2).replace(/\.00$/, '') + ' L';
+  return formatIndianNumber(n);
 }
 
-function formatCurrency(v) {
-  if (v === null || v === undefined || v === '') return '-';
-  const n = Number(v);
-  if (isNaN(n)) return '-';
-  return '$' + n.toLocaleString(undefined, { maximumFractionDigits: 2 });
-}
+const formatCurrency = (v) => (v === null || v === undefined || v === '' ? '-' : formatINR(v));
 
 function MetricCard({ label, value, sub, color = 'var(--accent)' }) {
   return (
@@ -155,7 +151,7 @@ export default function RoiDashboard() {
                   backgroundColor: 'var(--bg-card)', border: '1px solid var(--border)',
                   borderRadius: '8px', fontSize: '13px'
                 }}
-                formatter={(v, name, props) => [`${v} (${props.payload.rate})`, t('roi.funnel_tooltip_label')]}
+                formatter={(v, name, props) => [`${formatIndianNumber(v)} (${props.payload.rate})`, t('roi.funnel_tooltip_label')]}
               />
               <Bar dataKey="value" radius={[0, 6, 6, 0]}>
                 {funnelSteps.map((_, i) => <Cell key={i} fill={chartPalette()[i % 8]} />)}

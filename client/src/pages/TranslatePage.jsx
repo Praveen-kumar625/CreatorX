@@ -4,6 +4,7 @@ import { api } from '../api/client';
 import { useToast } from '../components/Toast';
 import { useI18n } from '../i18n';
 import FormField from '../components/FormField';
+import { formatUsdCentsAsINR } from '../utils/currency';
 
 /**
  * Translate — batched localization workbench.
@@ -244,7 +245,7 @@ export default function TranslatePage() {
                   </div>
                   {result.cost?.usdCents != null && (
                     <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                      {t('translate.cost', { usd: (result.cost.usdCents / 100).toFixed(3) })}
+                      {t('translate.cost', { amount: formatUsdCentsAsINR(result.cost.usdCents) })}
                       {result.cost.inputTokens ? ` · ${t('translate.tokens', { count: result.cost.inputTokens + (result.cost.outputTokens || 0) })}` : ''}
                     </span>
                   )}

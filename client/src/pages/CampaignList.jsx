@@ -1,5 +1,6 @@
 /* Author: Praveen Kumar Jayswal */
 import React, { useState, useEffect } from 'react';
+import { formatINR } from '../utils/currency';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../api/client';
 import { useToast } from '../components/Toast';
@@ -105,7 +106,7 @@ export default function CampaignList() {
                 <span><BarChart3 className="icon-inline" aria-hidden="true" /> {t('campaigns.kols_total', { count: c.kol_total || 0 })}</span>
                 <span>✅ {t('campaigns.kols_approved', { count: c.kol_approved || 0 })}</span>
                 <span><Target className="icon-inline" aria-hidden="true" /> {t('campaigns.daily_target_hint', { count: c.daily_target })}</span>
-                {c.budget > 0 && <span>💰 ${Number(c.budget).toLocaleString()}</span>}
+                {c.budget > 0 && <span>💰 {formatINR(c.budget)}</span>}
               </div>
             </div>
           ))}

@@ -4,6 +4,7 @@ import { api } from '../api/client';
 import { useToast } from '../components/Toast';
 import { useI18n, enumLabel } from '../i18n';
 import FormField from '../components/FormField';
+import { formatINR, formatUsdCentsAsINR, USD_TO_INR_RATE } from '../utils/currency';
 
 export default function AdsPage() {
   const toast = useToast();
@@ -12,9 +13,9 @@ export default function AdsPage() {
     brand: '',
     product_url: '',
     objective: 'conversion',
-    total_budget_usd: 5000,
+    total_budget_inr: 500000,
     duration_days: 14,
-    geo: 'US',
+    geo: 'IN',
     audience_notes: '',
     platforms: ['meta', 'google_search', 'tiktok'],
   });
@@ -33,13 +34,13 @@ export default function AdsPage() {
 
   async function handleGenerate() {
     if (!form.brand) return toast.error(t('ads.brand_required'));
-    if (!form.total_budget_usd) return toast.error(t('ads.budget_required'));
+    if (!form.total_budget_inr) return toast.error(t('ads.budget_required'));
     setBusy(true);
     setPlan(null);
     try {
       const r = await api.createAdsPlan({
         ...form,
-        total_budget_usd: Number(form.total_budget_usd),
+        total_budget_usd: Number(form.total_budget_inr) / USD_TO_INR_RATE,
         duration_days: Number(form.duration_days) || 14,
       });
       setPlan(r.plan);
@@ -83,7 +84,7 @@ export default function AdsPage() {
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
             <FormField style={{ marginBottom: 10 }} label={t('ads.budget')}>
-              <input className="form-input" type="number" min={100} value={form.total_budget_usd} onChange={e => update('total_budget_usd', e.target.value)} />
+              <input className="form-input" type="number" min={100} value={form.total_budget_inr} onChange={e => update('total_budget_inr', e.target.value)} />
             </FormField>
             <FormField style={{ marginBottom: 10 }} label={t('ads.duration')}>
               <input className="form-input" type="number" min={1} value={form.duration_days} onChange={e => update('duration_days', e.target.value)} />
@@ -159,7 +160,7 @@ function PlanView({ plan, cost, t }) {
             <div style={{ fontSize: 12, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: 0.5 }}>{t('ads.campaign_slug')}</div>
             <h3 style={{ margin: '2px 0 4px' }}>{plan.campaign_slug}</h3>
             <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>
-              {enumLabel(t, 'ads', `objective_${plan.objective}`)} · {t('ads.days_suffix', { n: plan.duration_days || '?' })} · ${plan.budget?.total_usd?.toLocaleString() || '?'}
+              {enumLabel(t, 'ads', `objective_${plan.objective}`)} · {t('ads.days_suffix', { n: plan.duration_days || '?' })} · {plan.budget?.total_usd ? formatINR(plan.budget.total_usd * USD_TO_INR_RATE) : '?'}
             </div>
           </div>
           {plan.execution?.mode === 'offline_plan' && (
@@ -181,7 +182,7 @@ function PlanView({ plan, cost, t }) {
               <div key={i}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, marginBottom: 4 }}>
                   <span style={{ fontWeight: 600 }}>{platformLabel[s.platform] || s.platform}</span>
-                  <span>{s.pct}% · ${((plan.budget.total_usd || 0) * s.pct / 100).toLocaleString(undefined, { maximumFractionDigits: 0 })}</span>
+                  <span>{s.pct}% · {formatINR((plan.budget.total_usd || 0) * USD_TO_INR_RATE * s.pct / 100)}</span>
                 </div>
                 <div style={{ height: 6, background: 'var(--bg-input)', borderRadius: 3, overflow: 'hidden' }}>
                   <div style={{ height: '100%', width: `${s.pct}%`, background: 'var(--accent)' }} />
@@ -279,7 +280,7 @@ utm_campaign=${p.utm.utm_campaign || ''}`}
 
       {cost?.usdCents != null && (
         <div style={{ fontSize: 11, color: 'var(--text-muted)', textAlign: 'right' }}>
-          {t('ads.generation_cost', { usd: (cost.usdCents / 100).toFixed(4), tokens: (cost.inputTokens || 0) + (cost.outputTokens || 0) })}
+          {t('ads.generation_cost', { amount: formatUsdCentsAsINR(cost.usdCents), tokens: (cost.inputTokens || 0) + (cost.outputTokens || 0) })}
         </div>
       )}
     </div>

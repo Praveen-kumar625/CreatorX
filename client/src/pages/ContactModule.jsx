@@ -1,5 +1,6 @@
 /* Author: Praveen Kumar Jayswal */
 import React, { useState, useEffect, useRef } from 'react';
+import { formatINR } from '../utils/currency';
 import { api, toastApiError } from '../api/client';
 import { useCampaign } from '../CampaignContext';
 import { useToast } from '../components/Toast';
@@ -293,7 +294,7 @@ export default function ContactModule() {
                       {contact.cooperation_type === 'affiliate' ? `🔗 ${t('contacts.coop_affiliate')}` : `💰 ${t('contacts.coop_paid')}`}
                     </span>
                     {contact.payment_amount > 0 && (
-                      <span className="badge badge-gray">${contact.payment_amount}</span>
+                      <span className="badge badge-gray">{formatINR(contact.payment_amount)}</span>
                     )}
                   </div>
                 </div>

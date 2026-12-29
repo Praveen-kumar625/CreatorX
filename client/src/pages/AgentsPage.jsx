@@ -1,6 +1,7 @@
 /* Author: Praveen Kumar Jayswal */
 import React, { useState, useEffect, useRef } from 'react';
 import { api } from '../api/client';
+import { formatUsdCentsAsINR } from '../utils/currency';
 import { useToast } from '../components/Toast';
 import { useI18n, enumLabel } from '../i18n';
 import Modal from '../components/Modal';
@@ -106,11 +107,7 @@ export default function AgentsPage() {
     }
   }
 
-  function formatMoney(cents) {
-    if (cents == null) return '—';
-    if (cents < 100) return `${cents}¢`;
-    return `$${(cents / 100).toFixed(2)}`;
-  }
+  const formatMoney = (cents) => formatUsdCentsAsINR(cents);
 
   return (
     <div className="page-container fade-in">
@@ -121,7 +118,7 @@ export default function AgentsPage() {
       {cost && (
         <div className="stats-grid">
           <div className="stat-card">
-            <div className="stat-icon purple">$</div>
+            <div className="stat-icon purple">₹</div>
             <div><div className="stat-value">{formatMoney(cost.lifetime?.usdCents)}</div><div className="stat-label">{t('agents.stat_lifetime')}</div></div>
           </div>
           <div className="stat-card">

@@ -1,5 +1,6 @@
 /* Author: Praveen Kumar Jayswal */
 import React, { useState, useEffect, useRef } from 'react';
+import { formatINR } from '../utils/currency';
 import { api } from '../api/client';
 import { useCampaign } from '../CampaignContext';
 import { useToast } from '../components/Toast';
@@ -487,7 +488,7 @@ function KolDetailModal({ kol, onClose }) {
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', marginBottom: '16px', fontSize: '13px' }}>
             <div><strong>{t('kol_db.detail_category')}</strong> {kol.category || '-'}</div>
-            <div><strong>{t('kol_db.detail_cpm')}</strong> {kol.estimated_cpm ? `$${kol.estimated_cpm}` : '-'}</div>
+            <div><strong>{t('kol_db.detail_cpm')}</strong> {kol.estimated_cpm ? formatINR(kol.estimated_cpm) : '-'}</div>
             <div><strong>{t('kol_db.detail_email')}</strong> {kol.email || '-'}</div>
             <div><strong>{t('kol_db.detail_videos')}</strong> {kol.total_videos || '-'}</div>
             <div><strong>{t('kol_db.detail_language')}</strong> {kol.language || '-'}</div>

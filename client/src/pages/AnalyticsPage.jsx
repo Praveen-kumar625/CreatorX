@@ -3,6 +3,7 @@ import React, { useState, useEffect, useMemo, Suspense, lazy } from 'react';
 import { api } from '../api/client';
 import { useI18n } from '../i18n';
 import ErrorCard from '../components/ErrorCard';
+import { formatIndianNumber, formatUsdCentsAsINR } from '../utils/currency';
 
 // recharts is heavy and this page is imported eagerly in App.jsx, so the chart
 // lives behind a lazy boundary (same reason RoiDashboard is lazy).
@@ -66,16 +67,13 @@ export default function AnalyticsPage() {
     setUsageLoading(false);
   }
 
-  function money(cents) {
-    if (cents == null) return '—';
-    if (cents < 100) return `${cents}¢`;
-    return `$${(cents / 100).toFixed(2)}`;
-  }
+  // Provider usage is billed in USD cents; Analytics shows rupees.
+  const money = (cents) => formatUsdCentsAsINR(cents);
 
   // design.md §12: show "—" rather than 0, so "nothing recorded" doesn't read
   // as a measured zero.
   function count(n) {
-    return n ? Number(n).toLocaleString() : '—';
+    return n ? formatIndianNumber(n) : '—';
   }
 
   // Months newest-first, each with its agent cells. Only months that actually
@@ -119,7 +117,7 @@ export default function AnalyticsPage() {
       {cost && (
         <div className="stats-grid">
           <div className="stat-card">
-            <div className="stat-icon purple">$</div>
+            <div className="stat-icon purple">₹</div>
             <div><div className="stat-value">{money(cost.lifetime?.usdCents)}</div><div className="stat-label">{t('analytics.stat_lifetime')}</div></div>
           </div>
           <div className="stat-card">
@@ -132,7 +130,7 @@ export default function AnalyticsPage() {
           </div>
           <div className="stat-card">
             <div className="stat-icon green">Tk</div>
-            <div><div className="stat-value">{((cost.lifetime?.inputTokens || 0) + (cost.lifetime?.outputTokens || 0)).toLocaleString()}</div><div className="stat-label">{t('analytics.stat_tokens')}</div></div>
+            <div><div className="stat-value">{formatIndianNumber((cost.lifetime?.inputTokens || 0) + (cost.lifetime?.outputTokens || 0))}</div><div className="stat-label">{t('analytics.stat_tokens')}</div></div>
           </div>
         </div>
       )}
@@ -290,7 +288,7 @@ export default function AnalyticsPage() {
                     <td style={{ fontSize: 12, color: 'var(--text-muted)' }}>{money(Math.round(a.total_usd_cents / Math.max(1, a.total_runs)))}</td>
                     <td style={{ fontSize: 12, color: 'var(--text-muted)' }}>{a.avg_duration_ms}ms</td>
                     <td style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                      {a.input_tokens.toLocaleString()} / {a.output_tokens.toLocaleString()}
+                      {formatIndianNumber(a.input_tokens)} / {formatIndianNumber(a.output_tokens)}
                     </td>
                   </tr>
                 ))}

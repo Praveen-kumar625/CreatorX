@@ -88,8 +88,8 @@ describe('AnalyticsPage usage ledger', () => {
     // appear as <option>s in the filter dropdown.
     expect(screen.getAllByText('strategy', { selector: 'code' })).toHaveLength(2);
     expect(screen.getByText('ads', { selector: 'code' })).toBeInTheDocument();
-    // Grand total: 180¢ formats as dollars, 3,600 input tokens.
-    expect(screen.getByText('$1.80')).toBeInTheDocument();
+    // Grand total: provider 180 USD cents shown in rupees, 3,600 input tokens.
+    expect(screen.getByText('₹168.61')).toBeInTheDocument();
     expect(screen.getByText('3,600')).toBeInTheDocument();
   });
 

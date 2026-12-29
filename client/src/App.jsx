@@ -1,5 +1,6 @@
 /* Author: Praveen Kumar Jayswal */
 import React, { useState, useEffect, Suspense, lazy } from 'react';
+import { formatINR } from './utils/currency';
 import { Routes, Route, NavLink, Navigate, Link, useLocation } from 'react-router-dom';
 import { useAuth } from './AuthContext';
 import { CampaignProvider, useCampaign } from './CampaignContext';
@@ -426,7 +427,7 @@ function GlobalHeader({ onToggleMobileNav, mobileNavOpen }) {
             </span>
             <span className="global-stat">{t('campaigns.kols_total', { count: selectedCampaign.kol_total || 0 })}</span>
             <span className="global-stat">{t('campaigns.kols_approved', { count: selectedCampaign.kol_approved || 0 })}</span>
-            {selectedCampaign.budget > 0 && <span className="global-stat">{t('campaigns.budget_label', { amount: Number(selectedCampaign.budget).toLocaleString() })}</span>}
+            {selectedCampaign.budget > 0 && <span className="global-stat">{t('campaigns.budget_label', { amount: formatINR(selectedCampaign.budget) })}</span>}
           </div>
         )}
       </div>

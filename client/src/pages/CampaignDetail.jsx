@@ -1,5 +1,6 @@
 /* Author: Praveen Kumar Jayswal */
 import React, { useState, useEffect } from 'react';
+import { formatINR } from '../utils/currency';
 import { useParams, useNavigate } from 'react-router-dom';
 import { api } from '../api/client';
 import { useToast } from '../components/Toast';
@@ -116,7 +117,7 @@ export default function CampaignDetail() {
           </div>
           <p style={{ marginLeft: '42px' }}>
             {campaign.description || t('campaigns.no_description')}
-            {campaign.budget > 0 && <span style={{ marginLeft: '16px', color: 'var(--accent)', fontWeight: '600' }}>{t('campaigns.budget_label', { amount: campaign.budget.toLocaleString() })}</span>}
+            {campaign.budget > 0 && <span style={{ marginLeft: '16px', color: 'var(--accent)', fontWeight: '600' }}>{t('campaigns.budget_label', { amount: formatINR(campaign.budget) })}</span>}
           </p>
         </div>
         <div className="btn-group">
@@ -253,7 +254,7 @@ export default function CampaignDetail() {
                     <td>{formatNumber(kol.followers)}</td>
                     <td><span style={{ color: kol.engagement_rate >= 5 ? 'var(--success)' : kol.engagement_rate >= 3 ? 'var(--warning)' : 'var(--text-secondary)' }}>{kol.engagement_rate}%</span></td>
                     <td>{formatNumber(kol.avg_views)}</td>
-                    <td style={{ color: 'var(--text-secondary)' }}>${kol.estimated_cpm || '-'}</td>
+                    <td style={{ color: 'var(--text-secondary)' }}>{kol.estimated_cpm ? formatINR(kol.estimated_cpm) : '-'}</td>
                     <td><span className="badge badge-blue">{kol.category}</span></td>
                     <td>
                       <span className={`badge ${kol.status === 'approved' ? 'badge-green' : kol.status === 'rejected' ? 'badge-red' : 'badge-orange'}`}>

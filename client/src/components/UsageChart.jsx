@@ -3,6 +3,7 @@ import React, { useMemo } from 'react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from 'recharts';
 import { useI18n } from '../i18n';
 import { chartPalette, token } from '../utils/chartTokens';
+import { formatINRCompact, usdCentsToINR } from '../utils/currency';
 
 /**
  * Monthly spend, stacked by agent.
@@ -45,7 +46,7 @@ export default function UsageChart({ report }) {
       const bucket = byMonth.get(cell.month);
       if (!bucket) continue;
       const key = top.includes(cell.agent_id) ? cell.agent_id : OTHER;
-      bucket[key] = (bucket[key] || 0) + cell.usd_cents;
+      bucket[key] = (bucket[key] || 0) + (usdCentsToINR(cell.usd_cents) || 0);
     }
 
     return { data: [...byMonth.values()], series: built };
@@ -57,7 +58,7 @@ export default function UsageChart({ report }) {
   const grid = token('--border');
   const ink = token('--text-muted');
 
-  const dollars = (cents) => `$${((cents || 0) / 100).toFixed(2)}`;
+  const rupees = (value) => formatINRCompact(value || 0);
 
   return (
     <div style={{ width: '100%', height: 260 }}>
@@ -65,9 +66,9 @@ export default function UsageChart({ report }) {
         <BarChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
           <CartesianGrid strokeDasharray="0" stroke={grid} vertical={false} />
           <XAxis dataKey="month" tick={{ fill: ink, fontSize: 12 }} stroke={grid} tickLine={false} />
-          <YAxis tickFormatter={dollars} tick={{ fill: ink, fontSize: 12 }} stroke={grid} tickLine={false} width={64} />
+          <YAxis tickFormatter={rupees} tick={{ fill: ink, fontSize: 12 }} stroke={grid} tickLine={false} width={64} />
           <Tooltip
-            formatter={(value, name) => [dollars(value), name]}
+            formatter={(value, name) => [rupees(value), name]}
             labelFormatter={(m) => t('usage.chart_tooltip_month', { month: m })}
             contentStyle={{
               background: surface,
