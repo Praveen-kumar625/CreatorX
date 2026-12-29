@@ -590,7 +590,7 @@ export default function ContentStudio() {
         <div className="card" style={{ marginTop: 20 }}>
           <div className="card-header">
             <h3>{t('studio.publish_package', { count: publishResults.length })}</h3>
-            <button className="btn-icon" onClick={() => setPublishResults(null)} title={t('common.close')}>✕</button>
+            <button className="btn-icon" onClick={() => setPublishResults(null)} aria-label={t('common.close')} title={t('common.close')}>✕</button>
           </div>
           <p style={{ fontSize: 12, color: 'var(--text-muted)', margin: '0 0 14px' }}>
             {t('studio.publish_note')}

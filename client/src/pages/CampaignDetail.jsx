@@ -109,7 +109,7 @@ export default function CampaignDetail() {
       <div className="page-header page-header-flex">
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '4px' }}>
-            <button className="btn-icon" onClick={() => navigate('/campaigns')} title={t('campaigns.back')}>
+            <button className="btn-icon" onClick={() => navigate('/campaigns')} aria-label={t('campaigns.back')} title={t('campaigns.back')}>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="18" height="18"><polyline points="15 18 9 12 15 6"/></svg>
             </button>
             <h2>{campaign.name}</h2>

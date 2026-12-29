@@ -2,6 +2,7 @@
 // API base path. Defaults to /api for root-hosted deploys (CreatorXes.com).
 // Override via VITE_API_BASE at build time if serving under a sub-path.
 const BASE = import.meta.env.VITE_API_BASE || '/api';
+export const API_BASE = BASE;
 import { byokHeaders } from './byok';
 
 // Session lives in an HttpOnly cookie set by the server. JavaScript never
@@ -147,7 +148,7 @@ function sanitizeApiMessage(msg) {
 export const auth = {
   login: (data) => request('/auth/login', { method: 'POST', body: data }),
   register: (data) => request('/auth/register', { method: 'POST', body: data }),
-  setupStatus: () => request('/auth/setup-status'),
+  setupStatus: () => request('/auth/setup-status', { cache: 'no-store' }),
   logout: () => request('/auth/logout', { method: 'POST' }),
   me: () => request('/auth/me', { timeoutMs: 20000 }),
 };

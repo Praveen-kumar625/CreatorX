@@ -1,4 +1,5 @@
 /* Author: Praveen Kumar Jayswal */
+import { API_BASE } from './api/client';
 import React, { useState, useEffect, Suspense, lazy } from 'react';
 import { formatINR } from './utils/currency';
 import { Routes, Route, NavLink, Navigate, Link, useLocation } from 'react-router-dom';
@@ -106,7 +107,7 @@ function AppContent() {
   useEffect(() => {
     if (!user) return;
     let cancelled = false;
-    fetch('/api/changelog')
+    fetch(`${API_BASE}/changelog`)
       .then(r => r.ok ? r.json() : { entries: [] })
       .then(d => {
         if (cancelled) return;

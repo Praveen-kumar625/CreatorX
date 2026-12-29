@@ -1,4 +1,5 @@
 /* Author: Praveen Kumar Jayswal */
+import { API_BASE } from '../api/client';
 import React, { useEffect, useState } from 'react';
 import { useI18n } from '../i18n';
 import ErrorCard from '../components/ErrorCard';
@@ -20,7 +21,7 @@ export default function ChangelogPage() {
   async function load() {
     setLoading(true);
     try {
-      const res = await fetch('/api/changelog');
+      const res = await fetch(`${API_BASE}/changelog`);
       // Without this, a 500 fell straight into `res.json()` and either threw a
       // parse error or produced an empty list that looked like "no releases".
       if (!res.ok) throw new Error(`HTTP ${res.status}`);

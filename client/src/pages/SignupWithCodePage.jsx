@@ -1,4 +1,5 @@
 /* Author: Praveen Kumar Jayswal */
+import { API_BASE } from '../api/client';
 import React, { useEffect, useState } from 'react';
 import { useAuth } from '../AuthContext';
 import { useI18n } from '../i18n';
@@ -43,7 +44,7 @@ export default function SignupWithCodePage() {
     setLookupError('');
     setCodeInfo(null);
     try {
-      const res = await fetch(`/api/invite-codes/lookup/${encodeURIComponent(trimmed)}`);
+      const res = await fetch(`${API_BASE}/invite-codes/lookup/${encodeURIComponent(trimmed)}`);
       const body = await res.json().catch(() => ({}));
       if (!res.ok) {
         const codeErr = body.code;
@@ -70,7 +71,7 @@ export default function SignupWithCodePage() {
 
     setSubmitting(true);
     try {
-      const res = await fetch('/api/auth/register-with-code', {
+      const res = await fetch(`${API_BASE}/auth/register-with-code`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

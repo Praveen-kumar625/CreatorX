@@ -1,4 +1,5 @@
 /* Author: Praveen Kumar Jayswal */
+import { API_BASE } from '../api/client';
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../AuthContext';
 import { useI18n } from '../i18n';
@@ -6,13 +7,13 @@ import PasswordInput from '../components/PasswordInput';
 import FormField from '../components/FormField';
 import BrandMark from '../components/BrandMark';
 import AuthorCredit from '../components/AuthorCredit';
+import useSetupStatus from '../hooks/useSetupStatus';
 
 // Login-only page. Account creation is invite-only — admins send invitation
 // links handled by AcceptInvitePage (/accept-invite?token=...).
 export default function AuthPage() {
   const [form, setForm] = useState({ name: '', email: '', password: '' });
-  const [setupRequired, setSetupRequired] = useState(false);
-  const [registrationOpen, setRegistrationOpen] = useState(false);
+  const { status: setupStatus, setupRequired, registrationOpen, retry: retrySetup } = useSetupStatus();
   const [mode, setMode] = useState('login');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -27,17 +28,16 @@ export default function AuthPage() {
       setError(t('auth.google_failed', { error: decodeURIComponent(ssoErr) }));
       history.replaceState(null, '', window.location.pathname);
     }
-    fetch('/api/auth/google/status').then(r => r.json()).then(d => setGoogleConfigured(!!d.configured)).catch(() => {});
-    fetch('/api/auth/setup-status').then(r => r.json()).then(d => {
-      setSetupRequired(!!d.setupRequired);
-      setRegistrationOpen(!!d.registrationOpen);
-      if (d.setupRequired) setMode('register');
-    }).catch(() => {});
+    fetch(`${API_BASE}/auth/google/status`).then(r => r.json()).then(d => setGoogleConfigured(!!d.configured)).catch(() => {});
   }, [t]);
+
+  useEffect(() => {
+    if (setupStatus === 'ready' && setupRequired) setMode('register');
+  }, [setupStatus, setupRequired]);
 
   const handleGoogleSignIn = async () => {
     try {
-      const r = await fetch('/api/auth/google/init').then(r => r.json());
+      const r = await fetch(`${API_BASE}/auth/google/init`).then(r => r.json());
       if (r.url) window.location.href = r.url;
       else setError(r.error || t('auth.google_unavailable'));
     } catch (e) { setError(e.message); }
@@ -101,7 +101,20 @@ export default function AuthPage() {
             </>
           )}
 
-          {setupRequired && (
+          {setupStatus === 'loading' && (
+            <p role="status" style={{ fontSize: 13, color: 'var(--text-secondary)', textAlign: 'center', marginBottom: 16 }}>
+              Checking setup…
+            </p>
+          )}
+          {setupStatus === 'error' && (
+            <p role="alert" style={{ fontSize: 13, color: 'var(--text-secondary)', textAlign: 'center', marginBottom: 16 }}>
+              Could not check setup. The server may still be waking up.{' '}
+              <button type="button" onClick={retrySetup} style={{ background: 'none', border: 'none', color: 'var(--accent-text, var(--accent))', cursor: 'pointer', fontSize: 13, textDecoration: 'underline' }}>
+                Retry
+              </button>
+            </p>
+          )}
+          {setupStatus === 'ready' && setupRequired && (
             <p style={{ fontSize: 13, color: 'var(--text-secondary)', textAlign: 'center', marginBottom: 16 }}>
               Welcome to CreatorX. Create the first admin account to finish setup.
             </p>
@@ -148,8 +161,8 @@ export default function AuthPage() {
               </div>
             )}
 
-            <button type="submit" className="btn btn-primary auth-submit" disabled={loading}>
-              {loading ? t('auth.signing_in') : (mode === 'register' ? (setupRequired ? 'Create admin account' : 'Create account') : t('auth.sign_in'))}
+            <button type="submit" className="btn btn-primary auth-submit" disabled={loading || setupStatus === 'loading'}>
+              {loading ? t('auth.signing_in') : setupStatus === 'loading' ? 'Checking setup…' : (mode === 'register' ? (setupRequired ? 'Create admin account' : 'Create account') : t('auth.sign_in'))}
             </button>
 
             <p style={{ fontSize: 12, textAlign: 'center', marginTop: 8 }}>

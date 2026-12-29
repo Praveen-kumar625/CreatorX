@@ -303,7 +303,17 @@ async function registrationState() {
 
 app.get(`${BASE_PATH}/api/auth/setup-status`, async (req, res) => {
   try {
-    res.json(await registrationState());
+    // Never cache: this flips the moment the first admin is created, and a
+    // cached copy makes the create-admin button appear/disappear randomly.
+    res.setHeader('Cache-Control', 'no-store');
+    const state = await registrationState();
+    res.json({
+      ...state,
+      // Diagnostics only (no secrets): lets the UI/ops tell a wiped
+      // ephemeral database apart from a genuinely fresh install.
+      bootstrapAdminConfigured: !!(process.env.ADMIN_EMAIL && process.env.ADMIN_PASSWORD),
+      persistentDatabase: usePostgres,
+    });
   } catch (e) {
     res.status(500).json({ error: safeError(e) });
   }

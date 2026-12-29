@@ -1,5 +1,5 @@
 /* Author: Praveen Kumar Jayswal */
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import { Link } from 'react-router-dom';
 import {
   Target, Search, PenLine, Palette, Mic, Clapperboard, Rocket, Users,
@@ -7,6 +7,7 @@ import {
 import { useI18n } from '../i18n';
 import BrandMark from '../components/BrandMark';
 import AuthorCredit from '../components/AuthorCredit';
+import useSetupStatus from '../hooks/useSetupStatus';
 
 /**
  * Public marketing landing page — shown at root when not authenticated.
@@ -16,11 +17,7 @@ import AuthorCredit from '../components/AuthorCredit';
  */
 export default function LandingPage() {
   const { t } = useI18n();
-  const [setupRequired, setSetupRequired] = useState(false);
-  useEffect(() => {
-    fetch('/api/auth/setup-status').then(r => r.json())
-      .then(d => setSetupRequired(!!d.setupRequired)).catch(() => {});
-  }, []);
+  const { status: setupStatus, setupRequired } = useSetupStatus();
 
   const agents = [
     { Icon: Target, name: t('nav.conductor'), desc: t('landing.agent_strategy_desc') },

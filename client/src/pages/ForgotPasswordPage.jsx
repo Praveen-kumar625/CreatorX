@@ -1,4 +1,5 @@
 /* Author: Praveen Kumar Jayswal */
+import { API_BASE } from '../api/client';
 import React, { useState } from 'react';
 import { useI18n } from '../i18n';
 import BrandMark from '../components/BrandMark';
@@ -20,7 +21,7 @@ export default function ForgotPasswordPage() {
     if (!email.trim()) { setError(t('forgot_password.email_required')); return; }
     setSubmitting(true);
     try {
-      const res = await fetch('/api/auth/forgot-password', {
+      const res = await fetch(`${API_BASE}/auth/forgot-password`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email: email.trim().toLowerCase() }),
