@@ -52,7 +52,7 @@
     "bullmq": "^6.9.6",
     "compression": "^1.8.1",
     "cors": "^2.8.6",
-    "dotenv": "^17.4.0",
+    "dotenv": "^18.0.10",
     "express": "^5.2.1",
     "ioredis": "^5.10.1",
     "nodemailer": "^11.4.1",
