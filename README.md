@@ -8,7 +8,7 @@
 
 **Discover the creator. Record the deal. Follow the money — in rupees.**
 
-<a href="https://creatorx-m1zk.onrender.com/"><img src="https://img.shields.io/badge/OPEN%20THE%20LEDGER-Live%20Application-161B0D?style=for-the-badge&labelColor=D8F651&color=161B0D" alt="Open CreatorX live"/></a>
+<a href="https://creatorx-m1zk.onrender.com/"><img src="https://img.shields.io/badge/OPEN%20THE%20LEDGER-Live%20Application-161B0D?style=for-the-badge&labelColor=D8F651&color=161B0D" alt="Open CreatorX live"/></a> <a href="https://youtu.be/xhrMS3SwgCA"><img src="https://img.shields.io/badge/WATCH%20THE%20DEMO-YouTube-161B0D?style=for-the-badge&labelColor=D8F651&color=161B0D" alt="Watch the CreatorX demo video"/></a>
 <a href="https://github.com/Praveen-kumar625/CreatorX"><img src="https://img.shields.io/badge/SOURCE-GitHub-F6F1DE?style=for-the-badge&logo=github&logoColor=161B0D&labelColor=161B0D" alt="CreatorX source on GitHub"/></a>
 
 <img src="https://img.shields.io/badge/BYOK-9%20AI%20providers-161B0D?style=flat-square&labelColor=EEF7C8" alt="Bring your own key, nine AI providers"/>
