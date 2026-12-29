@@ -30,14 +30,64 @@
  *   LLM_CACHE_TTL_MS   — prompt cache TTL (default 10 min)
  */
 
+const { AsyncLocalStorage } = require('async_hooks');
 const fetch = require('../proxy-fetch');
 const { defaultCache } = require('../cache');
 
 const CACHE_TTL = parseInt(process.env.LLM_CACHE_TTL_MS) || 10 * 60 * 1000;
-const DEFAULT_PROVIDER = process.env.LLM_DEFAULT_PROVIDER ||
-  (process.env.ANTHROPIC_API_KEY ? 'anthropic' :
-   process.env.OPENAI_API_KEY ? 'openai' :
-   process.env.GOOGLE_AI_API_KEY ? 'google' : null);
+
+// BYOK: a user's own provider key arrives per request (headers), lives only
+// in this AsyncLocalStorage context for that request, and is never stored,
+// logged, cached, or returned. Fixed provider endpoints only (no arbitrary
+// base URLs) so a key can never be redirected to a third-party host.
+const byokContext = new AsyncLocalStorage();
+const BYOK_PROVIDERS = {
+  anthropic: { label: 'Anthropic Claude', env: 'ANTHROPIC_API_KEY', defaultModel: 'claude-sonnet-4-5', kind: 'anthropic' },
+  openai: { label: 'OpenAI', env: 'OPENAI_API_KEY', defaultModel: 'gpt-4o', kind: 'openai', endpoint: 'https://api.openai.com/v1/chat/completions' },
+  google: { label: 'Google Gemini', env: 'GOOGLE_AI_API_KEY', defaultModel: 'gemini-2.5-flash', kind: 'google' },
+  openrouter: { label: 'OpenRouter', env: 'OPENROUTER_API_KEY', defaultModel: 'openai/gpt-4o-mini', kind: 'openai', endpoint: 'https://openrouter.ai/api/v1/chat/completions' },
+  groq: { label: 'Groq', env: 'GROQ_API_KEY', defaultModel: 'llama-3.3-70b-versatile', kind: 'openai', endpoint: 'https://api.groq.com/openai/v1/chat/completions' },
+  deepseek: { label: 'DeepSeek', env: 'DEEPSEEK_API_KEY', defaultModel: 'deepseek-chat', kind: 'openai', endpoint: 'https://api.deepseek.com/chat/completions' },
+  ollama: { label: 'Ollama Cloud', env: 'OLLAMA_API_KEY', defaultModel: 'gpt-oss:120b', kind: 'openai', endpoint: 'https://ollama.com/v1/chat/completions' },
+  azure: { label: 'Azure OpenAI', env: 'AZURE_OPENAI_API_KEY', defaultModel: 'gpt-4o', kind: 'azure', needsBaseUrl: true },
+  custom: { label: 'Custom OpenAI-compatible', env: 'CUSTOM_LLM_API_KEY', defaultModel: 'gpt-4o-mini', kind: 'openai', needsBaseUrl: true },
+};
+function parseByokHeaders(headers = {}) {
+  const provider = String(headers['x-llm-provider'] || '').trim().toLowerCase();
+  const apiKey = String(headers['x-llm-api-key'] || '').trim();
+  const model = String(headers['x-llm-model'] || '').trim();
+  const baseUrl = String(headers['x-llm-base-url'] || '').trim();
+  if (!provider && !apiKey && !model && !baseUrl) return null;
+  if (!BYOK_PROVIDERS[provider]) throw Object.assign(new Error('Choose a supported AI provider in Connections.'), { status: 400, code: 'BYOK_PROVIDER_INVALID' });
+  if (!apiKey || apiKey.length < 8 || apiKey.length > 512 || /\s/.test(apiKey)) throw Object.assign(new Error('Enter a valid API key in Connections.'), { status: 400, code: 'BYOK_KEY_INVALID' });
+  if (model && (model.length > 160 || /[\s\u0000-\u001f]/.test(model))) throw Object.assign(new Error('Enter a valid model name in Connections.'), { status: 400, code: 'BYOK_MODEL_INVALID' });
+  let safeBaseUrl = '';
+  if (BYOK_PROVIDERS[provider].needsBaseUrl) {
+    if (!baseUrl) throw Object.assign(new Error('Enter the provider base URL in Connections.'), { status: 400, code: 'BYOK_BASE_URL_REQUIRED' });
+    try {
+      const { assertSafeUrl } = require('../web/web-fetch');
+      const u = assertSafeUrl(baseUrl);
+      if (u.username || u.password) throw new Error('credentials in URL');
+      if (provider === 'azure' && !/\.openai\.azure\.com$/i.test(u.hostname)) throw new Error('azure host');
+      safeBaseUrl = u.href.replace(/\/+$/, '');
+    } catch { throw Object.assign(new Error(provider === 'azure' ? 'Enter your https://<resource>.openai.azure.com URL.' : 'Enter a public HTTPS base URL (local/private addresses are not allowed).'), { status: 400, code: 'BYOK_BASE_URL_INVALID' }); }
+  }
+  return { provider, apiKey, model: model || BYOK_PROVIDERS[provider].defaultModel, baseUrl: safeBaseUrl };
+}
+function runWithByok(config, fn) { return config ? byokContext.run(config, fn) : fn(); }
+function currentByok() { return byokContext.getStore() || null; }
+function envProvider() {
+  if (process.env.LLM_DEFAULT_PROVIDER && BYOK_PROVIDERS[process.env.LLM_DEFAULT_PROVIDER]) return process.env.LLM_DEFAULT_PROVIDER;
+  return Object.keys(BYOK_PROVIDERS).find(p => process.env[BYOK_PROVIDERS[p].env]) || null;
+}
+function keyFor(provider) {
+  const byok = currentByok();
+  if (byok && byok.provider === provider) return byok.apiKey;
+  const meta = BYOK_PROVIDERS[provider];
+  return meta ? process.env[meta.env] : null;
+}
+function scrubSecrets(text) { return String(text || '').replace(/(sk-[A-Za-z0-9_-]{8,}|AIza[A-Za-z0-9_-]{8,}|xai-[A-Za-z0-9_-]{8,})/g, '[redacted]'); }
+const SETUP_MESSAGE = 'Add your own AI provider key in Connections to use AI features. Your key stays in your browser and is sent only for each request.';
 
 // Usage accumulator (reset via resetStats)
 //
@@ -161,8 +211,8 @@ async function retry(fn, { maxAttempts = 3, baseMs = 500 } = {}) {
 // Anthropic (claude-*)
 
 async function callAnthropic({ model, messages, system, tools, maxTokens = 1024, temperature = 0.7 }) {
-  const key = process.env.ANTHROPIC_API_KEY;
-  if (!key) throw new Error('ANTHROPIC_API_KEY not set');
+  const key = keyFor('anthropic');
+  if (!key) throw new Error(SETUP_MESSAGE);
 
   const body = {
     model,
@@ -184,7 +234,7 @@ async function callAnthropic({ model, messages, system, tools, maxTokens = 1024,
       body: JSON.stringify(body),
     });
     if (!r.ok) {
-      const err = new Error(`Anthropic API ${r.status}: ${await r.text().then(t => t.slice(0, 300))}`);
+      const err = new Error(`Anthropic API ${r.status}: ${await r.text().then(t => scrubSecrets(t).slice(0, 300))}`);
       err.status = r.status;
       throw err;
     }
@@ -242,10 +292,10 @@ function toGeminiTools(tools) {
 }
 
 async function callGemini({ model, messages, system, tools, maxTokens = 1024, temperature = 0.7 }) {
-  const key = process.env.GOOGLE_AI_API_KEY;
-  if (!key) throw new Error('GOOGLE_AI_API_KEY not set');
+  const key = keyFor('google');
+  if (!key) throw new Error(SETUP_MESSAGE);
 
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${key}`;
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
   const body = {
     contents: toGeminiMessages(messages),
     generationConfig: {
@@ -260,11 +310,11 @@ async function callGemini({ model, messages, system, tools, maxTokens = 1024, te
   const res = await retry(async () => {
     const r = await fetch(url, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
       body: JSON.stringify(body),
     });
     if (!r.ok) {
-      const err = new Error(`Gemini API ${r.status}: ${await r.text().then(t => t.slice(0, 300))}`);
+      const err = new Error(`Gemini API ${r.status}: ${await r.text().then(t => scrubSecrets(t).slice(0, 300))}`);
       err.status = r.status;
       throw err;
     }
@@ -302,9 +352,9 @@ async function callGemini({ model, messages, system, tools, maxTokens = 1024, te
 // ============================================================================
 // OpenAI (gpt-*)
 
-async function callOpenAI({ model, messages, system, tools, maxTokens = 1024, temperature = 0.7 }) {
-  const key = process.env.OPENAI_API_KEY;
-  if (!key) throw new Error('OPENAI_API_KEY not set');
+async function callOpenAI({ provider = 'openai', model, messages, system, tools, maxTokens = 1024, temperature = 0.7 }) {
+  const key = keyFor(provider);
+  if (!key) throw new Error(SETUP_MESSAGE);
 
   const normalizedMessages = system
     ? [{ role: 'system', content: system }, ...messages]
@@ -321,16 +371,24 @@ async function callOpenAI({ model, messages, system, tools, maxTokens = 1024, te
   }
 
   const res = await retry(async () => {
-    const r = await fetch('https://api.openai.com/v1/chat/completions', {
+    const byok = currentByok();
+      let endpoint = BYOK_PROVIDERS[provider].endpoint;
+      let authHeaders = { 'Authorization': `Bearer ${key}` };
+      if (provider === 'custom' && byok?.baseUrl) endpoint = byok.baseUrl.endsWith('/chat/completions') ? byok.baseUrl : `${byok.baseUrl}/chat/completions`;
+      if (provider === 'azure' && byok?.baseUrl) {
+        endpoint = `${byok.baseUrl}/openai/deployments/${encodeURIComponent(model)}/chat/completions?api-version=2024-10-21`;
+        authHeaders = { 'api-key': key };
+      }
+      const r = await fetch(endpoint, { redirect: 'error',
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'Authorization': `Bearer ${key}`,
+        ...authHeaders,
       },
       body: JSON.stringify(body),
     });
     if (!r.ok) {
-      const err = new Error(`OpenAI API ${r.status}: ${await r.text().then(t => t.slice(0, 300))}`);
+      const err = new Error(`${BYOK_PROVIDERS[provider].label} API ${r.status}: ${await r.text().then(t => scrubSecrets(t).slice(0, 300))}`);
       err.status = r.status;
       throw err;
     }
@@ -348,10 +406,10 @@ async function callOpenAI({ model, messages, system, tools, maxTokens = 1024, te
   const inputTokens = res.usage?.prompt_tokens || 0;
   const outputTokens = res.usage?.completion_tokens || 0;
   const usdCents = computeCostCents(model, inputTokens, outputTokens);
-  recordUsage('openai', model, inputTokens, outputTokens, usdCents);
+  recordUsage(provider, model, inputTokens, outputTokens, usdCents);
 
   return {
-    provider: 'openai',
+    provider,
     model,
     text,
     toolUses: toolCalls,
@@ -373,14 +431,13 @@ async function callOpenAI({ model, messages, system, tools, maxTokens = 1024, te
  * @returns {{ provider: string|null, model: string|null }}
  */
 function resolveTarget({ provider, model } = {}) {
-  const effectiveProvider = provider || DEFAULT_PROVIDER || null;
-  if (!effectiveProvider) return { provider: null, model: null };
-  // Default model per provider — overridable via {PROVIDER}_MODEL env vars.
-  const effectiveModel = model || {
-    anthropic: process.env.ANTHROPIC_MODEL || 'claude-sonnet-4-5',
-    openai: process.env.OPENAI_MODEL || 'gpt-4o',
-    google: process.env.GOOGLE_MODEL || 'gemini-2.5-flash',
-  }[effectiveProvider] || null;
+  const byok = currentByok();
+  // A user's own key wins over any server env provider/model hints: their
+  // key only works with their chosen provider and model.
+  if (byok) return { provider: byok.provider, model: model && provider === byok.provider ? model : byok.model };
+  const effectiveProvider = provider || envProvider() || null;
+  if (!effectiveProvider || !BYOK_PROVIDERS[effectiveProvider]) return { provider: null, model: null };
+  const effectiveModel = model || process.env[`${effectiveProvider.toUpperCase()}_MODEL`] || BYOK_PROVIDERS[effectiveProvider].defaultModel;
   return { provider: effectiveProvider, model: effectiveModel };
 }
 
@@ -396,11 +453,11 @@ async function complete({
 }) {
   const { provider: effectiveProvider, model: effectiveModel } = resolveTarget({ provider, model });
   if (!effectiveProvider) {
-    throw new Error('No LLM provider configured. Set ANTHROPIC_API_KEY or OPENAI_API_KEY.');
+    throw Object.assign(new Error(SETUP_MESSAGE), { code: 'LLM_NOT_CONFIGURED', status: 400 });
   }
 
   // Caching — skip when temperature > 0 and no explicit opt-in
-  const shouldCache = cache && (temperature === undefined || temperature === 0);
+  const shouldCache = cache && !currentByok() && (temperature === undefined || temperature === 0);
   const cKey = shouldCache ? cacheKey(effectiveProvider, effectiveModel, messages, tools) : null;
   if (cKey) {
     const cached = defaultCache.get(cKey);
@@ -432,7 +489,9 @@ async function complete({
   if (effectiveProvider === 'anthropic') {
     result = await callAnthropic({ model: effectiveModel, messages, system, tools, maxTokens, temperature });
   } else if (effectiveProvider === 'openai') {
-    result = await callOpenAI({ model: effectiveModel, messages, system, tools, maxTokens, temperature });
+    result = await callOpenAI({ provider: effectiveProvider, model: effectiveModel, messages, system, tools, maxTokens, temperature });
+  } else if (['openai', 'azure'].includes(BYOK_PROVIDERS[effectiveProvider]?.kind)) {
+    result = await callOpenAI({ provider: effectiveProvider, model: effectiveModel, messages, system, tools, maxTokens, temperature });
   } else if (effectiveProvider === 'google') {
     result = await callGemini({ model: effectiveModel, messages, system, tools, maxTokens, temperature });
   } else {
@@ -444,10 +503,19 @@ async function complete({
 }
 
 function isConfigured(provider) {
-  if (provider === 'anthropic') return !!process.env.ANTHROPIC_API_KEY;
-  if (provider === 'openai') return !!process.env.OPENAI_API_KEY;
-  if (provider === 'google') return !!process.env.GOOGLE_AI_API_KEY;
-  return !!(process.env.ANTHROPIC_API_KEY || process.env.OPENAI_API_KEY || process.env.GOOGLE_AI_API_KEY);
+  const byok = currentByok();
+  if (byok) return !provider || provider === byok.provider;
+  if (provider) return !!keyFor(provider);
+  return !!envProvider();
+}
+function providerCatalog() {
+  return Object.entries(BYOK_PROVIDERS).map(([id, m]) => ({ id, label: m.label, defaultModel: m.defaultModel, needsBaseUrl: !!m.needsBaseUrl, serverConfigured: !!process.env[m.env] }));
+}
+async function testByok() {
+  const byok = currentByok();
+  if (!byok) throw Object.assign(new Error(SETUP_MESSAGE), { code: 'LLM_NOT_CONFIGURED', status: 400 });
+  const res = await complete({ messages: [{ role: 'user', content: 'Reply with OK only.' }], maxTokens: 8, temperature: 0, cache: false });
+  return { ok: true, provider: res.provider, model: res.model };
 }
 
 /**
@@ -468,8 +536,8 @@ async function embed(input, opts = {}) {
   if (texts.length === 0) return { vectors: [], model: null, dims: 0, usdCents: 0 };
   const provider = opts.provider || 'openai';
   if (provider !== 'openai') throw new Error(`Embedding provider not supported: ${provider}`);
-  const apiKey = process.env.OPENAI_API_KEY;
-  if (!apiKey) throw new Error('OPENAI_API_KEY not configured — cannot embed');
+  const apiKey = keyFor('openai');
+  if (!apiKey) throw new Error('Embeddings need an OpenAI key. Add your own OpenAI key in Connections.');
   const model = opts.model || 'text-embedding-3-small';
 
   const res = await fetch('https://api.openai.com/v1/embeddings', {
@@ -479,7 +547,7 @@ async function embed(input, opts = {}) {
   });
   if (!res.ok) {
     const t = await res.text().catch(() => '');
-    throw new Error(`OpenAI embeddings ${res.status}: ${t.slice(0, 300)}`);
+    throw new Error(`OpenAI embeddings ${res.status}: ${scrubSecrets(t).slice(0, 300)}`);
   }
   const data = await res.json();
   // $0.02 per 1M tokens for text-embedding-3-small as of 2026-04 → 2 cents / 1M tokens.
@@ -498,6 +566,11 @@ async function embed(input, opts = {}) {
 
 module.exports = {
   complete,
+  parseByokHeaders,
+  runWithByok,
+  providerCatalog,
+  testByok,
+  SETUP_MESSAGE,
   resolveTarget,
   embed,
   isConfigured,

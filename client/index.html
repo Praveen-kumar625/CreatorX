@@ -4,23 +4,34 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>CreatorX - KOL Marketing Automation</title>
+  <title>CreatorX by Praveen Kumar Jayswal — KOL Marketing Automation</title>
   <meta name="description" content="CreatorX — creator campaign workspace for planning, outreach and analytics." />
+  <meta name="author" content="Praveen Kumar Jayswal" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎯</text></svg>" />
   <style>
-    html, body { margin: 0; min-height: 100vh; background: #0a0a0f; color: #f0f0f5;
+    html, body { margin: 0; min-height: 100vh; background: #f6f1de; color: #161b0d;
       font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
     .boot-fallback { min-height: 100vh; display: flex; flex-direction: column; gap: 12px;
       align-items: center; justify-content: center; text-align: center; padding: 24px; }
     .boot-fallback h1 { font-size: 28px; margin: 0; }
-    .boot-fallback p { color: #8888aa; margin: 0; font-size: 14px; }
+    .boot-fallback p { color: #5a6046; margin: 0; font-size: 14px; }
+    .boot-author { font-family: Georgia, serif; font-size: 20px !important; color: #161b0d !important; transform: rotate(-1deg); }
+    .boot-author strong { background: linear-gradient(transparent 58%, #d8f651 58%); padding: 0 4px; font-size: clamp(26px, 6vw, 42px); }
+    .boot-kicker, .boot-role { font-family: ui-monospace, monospace; font-size: 10px !important; font-weight: 800; letter-spacing: .16em; text-transform: uppercase; }
+    .boot-author::before { content: 'PKJ'; display: grid; place-items: center; width: 54px; height: 54px; margin: 0 auto 10px; border: 2px dashed #161b0d; border-radius: 50%; background: #d8f651; font-size: 15px; font-style: italic; transform: rotate(-8deg); }
+    .boot-rule { width: 120px; height: 3px; background: #161b0d; animation: boot-rule 1.2s ease-in-out infinite alternate; }
+    @keyframes boot-rule { from { transform: scaleX(.35); } to { transform: scaleX(1); } }
+    @media (prefers-reduced-motion: reduce) { .boot-rule { animation: none; } }
   </style>
 <meta name="theme-color" content="#0b0e14" /></head>
 <body>
   <div id="root">
     <div class="boot-fallback">
-      <h1>🎯 CreatorX</h1>
+      <h1>CreatorX</h1><div class="boot-rule" aria-hidden="true"></div>
       <p>Loading CreatorX…</p>
+      <p class="boot-kicker">Opening the ledger of</p>
+      <p class="boot-author"><strong>Praveen Kumar Jayswal</strong></p>
+      <p class="boot-role">Author · Designer · Builder · PKJ</p>
     </div>
   </div>
   <noscript><div class="boot-fallback"><h1>🎯 CreatorX</h1><p>CreatorX needs JavaScript enabled in your browser.</p></div></noscript>
@@ -39,7 +50,7 @@
         '<p>CreatorX could not start. Check your connection, then reload.</p>' +
         (window.__creatorxBootError ? '<p style="max-width:520px;word-break:break-word">' +
           String(window.__creatorxBootError).replace(/</g, '&lt;') + '</p>' : '') +
-        '<button onclick="location.reload(true)" style="padding:10px 22px;border:0;border-radius:8px;background:#6c5ce7;color:#fff;font-size:15px;cursor:pointer">Reload</button></div>';
+        '<button onclick="location.reload(true)" style="padding:10px 22px;border:0;border-radius:8px;background:#161b0d;color:#f6f1de;font-size:15px;cursor:pointer">Reload</button></div>';
     }, 12000);
   </script>
   <script type="module" src="/src/main.jsx"></script>

@@ -163,7 +163,7 @@ module.exports = {
     if (!input?.brand) throw new Error('brand is required');
     if (!input?.objective) throw new Error('objective is required');
     if (!input?.total_budget_usd) throw new Error('total_budget_usd is required');
-    if (!llm.isConfigured()) throw new Error('LLM provider not configured');
+    if (!llm.isConfigured()) throw Object.assign(new Error(llm.SETUP_MESSAGE), { code: 'LLM_NOT_CONFIGURED' });
 
     const platforms = input.platforms?.length ? input.platforms : ['meta', 'google_search', 'tiktok'];
     const duration = input.duration_days || 14;

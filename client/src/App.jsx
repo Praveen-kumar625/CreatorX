@@ -9,6 +9,7 @@ import { I18nProvider, useI18n } from './i18n';
 import { WorkspaceProvider } from './WorkspaceContext';
 import LanguageSwitcher from './components/LanguageSwitcher';
 import WorkspaceSwitcher from './components/WorkspaceSwitcher';
+import AuthorCredit from './components/AuthorCredit';
 import AuthPage from './pages/AuthPage';
 import LandingPage from './pages/LandingPage';
 import AcceptInvitePage from './pages/AcceptInvitePage';
@@ -137,6 +138,8 @@ function AppContent() {
           <div className="auth-header">
             <div className="auth-logo"><BrandMark size="lg" /><h1>CreatorX</h1></div>
             <p className="auth-subtitle" role="status" aria-live="polite" style={{ marginTop: '24px' }}>{t('common.loading')}</p>
+            <AuthorCredit variant="loading" label="Opening the ledger of" />
+            <div className="author-loading-sequence" aria-hidden="true"><span /><span /><span /><span /></div>
           </div>
         </div>
       </div>
@@ -235,6 +238,7 @@ function AppContent() {
               </NavLink>
             ))}
           </nav>
+          <div className="sidebar-author"><AuthorCredit variant="sidebar" /></div>
           <div className="sidebar-user">
             <button
               type="button"
@@ -427,6 +431,7 @@ function GlobalHeader({ onToggleMobileNav, mobileNavOpen }) {
         )}
       </div>
       <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+        <span className="header-author-folio" aria-label="CreatorX by Praveen Kumar Jayswal"><span>PKJ</span><span className="header-author-name">Praveen Kumar Jayswal</span></span>
         <LanguageSwitcher />
       </div>
     </header>

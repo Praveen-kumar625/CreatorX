@@ -85,7 +85,7 @@ module.exports = {
 
   async run(input, ctx) {
     if (!input?.brief) throw new Error('brief is required');
-    if (!llm.isConfigured()) throw new Error('LLM provider not configured');
+    if (!llm.isConfigured()) throw Object.assign(new Error(llm.SETUP_MESSAGE), { code: 'LLM_NOT_CONFIGURED' });
 
     // ---- Step 1 & 2: script + storyboard in one Claude call ----
     ctx.emit('progress', { step: 'scripting', message: 'Claude writing script + storyboard...' });

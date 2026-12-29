@@ -7,6 +7,7 @@ import { useI18n } from '../i18n';
 import Modal from '../components/Modal';
 import FormField from '../components/FormField';
 import ErrorCard from '../components/ErrorCard';
+import ByokCard from '../components/ByokCard';
 
 /**
  * Platform connections + scheduled publishes overview.
@@ -226,6 +227,8 @@ export default function ConnectionsPage() {
       {loadError && platforms.length === 0 && mailboxes.length === 0 && (
         <ErrorCard error={loadError} onRetry={loadAll} />
       )}
+
+      <ByokCard />
 
       {/* Mailbox accounts */}
       <div className="card" style={{ marginBottom: 16 }}>

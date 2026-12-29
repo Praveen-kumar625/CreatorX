@@ -37,7 +37,7 @@ test('ads agent: throws when LLM not configured', async () => {
   const ctx = { emit: () => {} };
   await assert.rejects(
     () => freshAds.run({ brand: 'X', objective: 'awareness', total_budget_usd: 100 }, ctx),
-    /LLM provider not configured/
+    /Add your own AI provider key/
   );
   if (orig.A) process.env.ANTHROPIC_API_KEY = orig.A;
   if (orig.O) process.env.OPENAI_API_KEY = orig.O;

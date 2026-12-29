@@ -7,6 +7,7 @@ import { useToast } from '../components/Toast';
 import { useConfirm } from '../components/ConfirmDialog';
 import { useI18n, enumLabel } from '../i18n';
 import Modal from '../components/Modal';
+import AuthorCredit from '../components/AuthorCredit';
 import FormField from '../components/FormField';
 
 export default function WorkspaceSettingsPage() {
@@ -174,6 +175,7 @@ export default function WorkspaceSettingsPage() {
         <div>
           <h2>{t('workspace.title')}</h2>
           <p>{t('workspace.subtitle', { name: currentWorkspace.name, role: myRole })}</p>
+          <AuthorCredit variant="settings" label="Signed in the margin by" />
         </div>
       </div>
 

@@ -197,7 +197,7 @@ module.exports = {
   },
 
   async _classifyAction(input, ctx) {
-    if (!llm.isConfigured()) throw new Error('LLM provider not configured');
+    if (!llm.isConfigured()) throw Object.assign(new Error(llm.SETUP_MESSAGE), { code: 'LLM_NOT_CONFIGURED' });
     const db = ctx.db;
     if (!db) throw new Error('Community classify requires a db ctx');
     const limit = input.limit || 20;
@@ -231,7 +231,7 @@ module.exports = {
   },
 
   async _draftAction(input, ctx) {
-    if (!llm.isConfigured()) throw new Error('LLM provider not configured');
+    if (!llm.isConfigured()) throw Object.assign(new Error(llm.SETUP_MESSAGE), { code: 'LLM_NOT_CONFIGURED' });
     if (!input.inbox_message_id) throw new Error('inbox_message_id is required for draft action');
     const db = ctx.db;
     if (!db) throw new Error('Community draft requires a db ctx');

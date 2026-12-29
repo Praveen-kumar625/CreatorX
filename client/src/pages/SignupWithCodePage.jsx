@@ -4,6 +4,7 @@ import { useAuth } from '../AuthContext';
 import { useI18n } from '../i18n';
 import PasswordInput from '../components/PasswordInput';
 import BrandMark from '../components/BrandMark';
+import AuthorCredit from '../components/AuthorCredit';
 
 // Public signup page reachable at /#/signup or /#/signup?code=XXXX.
 // Step 1: user enters/confirms an invite code → we look it up.
@@ -110,6 +111,7 @@ export default function SignupWithCodePage() {
             <h1>CreatorX</h1>
           </div>
           <p className="auth-subtitle">{t('signup.subtitle')}</p>
+          <AuthorCredit variant="auth" label="A CreatorX ledger by" />
         </div>
 
         <div className="auth-card">

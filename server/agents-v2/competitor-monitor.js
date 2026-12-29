@@ -114,7 +114,7 @@ module.exports = {
     if (!Array.isArray(input?.competitors) || input.competitors.length === 0) {
       throw new Error('competitors[] is required');
     }
-    if (!llm.isConfigured()) throw new Error('LLM provider not configured');
+    if (!llm.isConfigured()) throw Object.assign(new Error(llm.SETUP_MESSAGE), { code: 'LLM_NOT_CONFIGURED' });
 
     ctx.emit('progress', {
       step: 'analyzing',

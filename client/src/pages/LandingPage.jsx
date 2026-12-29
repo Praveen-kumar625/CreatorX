@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { useI18n } from '../i18n';
 import BrandMark from '../components/BrandMark';
+import AuthorCredit from '../components/AuthorCredit';
 
 /**
  * Public marketing landing page — shown at root when not authenticated.
@@ -41,6 +42,9 @@ export default function LandingPage() {
 
   return (
     <div className="landing">
+      <div className="author-side-rail" aria-hidden="true">
+        <span>Praveen Kumar Jayswal</span><i>PKJ</i><span>Author of CreatorX</span>
+      </div>
       {/* Top nav */}
       <header className="landing-nav">
         <span className="landing-brand">
@@ -65,6 +69,11 @@ export default function LandingPage() {
           <span className="brand-wordmark">{t('landing.hero_title_line2')}</span>
         </h1>
         <p className="landing-hero-sub">{t('landing.hero_subtitle')}</p>
+        <div className="author-hero-plate">
+          <span className="author-plate-index">No. 001</span>
+          <AuthorCredit variant="hero" label="Conceived, designed & built by" />
+          <span className="author-plate-note">One name behind the whole ledger</span>
+        </div>
         <div className="landing-cta-row">
           <Link to="/login" className="btn btn-primary landing-cta">
             {setupRequired ? 'Create admin account' : t('auth.sign_in')}
@@ -105,12 +114,22 @@ export default function LandingPage() {
       </section>
 
       {/* Footer */}
+      <div className="author-marquee" aria-hidden="true">
+        <div className="author-marquee-track">
+          {Array.from({ length: 8 }).map((_, i) => <span key={i}>Praveen Kumar Jayswal <b>✦</b> CreatorX <b>✦</b> </span>)}
+        </div>
+        <div className="author-marquee-track author-marquee-track--reverse">
+          {Array.from({ length: 8 }).map((_, i) => <span key={i}>Author · Designer · Builder · PKJ · </span>)}
+        </div>
+      </div>
       <footer className="landing-footer">
         <div className="landing-footer-links">
           <a href="https://github.com/Praveen-kumar625/CreatorX" target="_blank" rel="noopener noreferrer">{t('landing.github')}</a>
           <a href="/api/docs" target="_blank" rel="noopener noreferrer">{t('landing.api_docs')}</a>
           <a href="mailto:contact@CreatorXes.com">{t('landing.contact')}</a>
         </div>
+        <AuthorCredit variant="footer" label="Designed & built by" />
+        <p className="author-colophon">Set in ink, chartreuse &amp; conviction — signed <span>Praveen Kumar Jayswal</span></p>
         {t('landing.mit_footer', { year: new Date().getFullYear() })}
       </footer>
     </div>

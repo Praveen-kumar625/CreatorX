@@ -1138,6 +1138,17 @@ app.delete(`${BASE_PATH}/api/workspaces/:id/members/:userId`, authMiddleware, as
   }
 });
 
+// BYOK: user's own AI key arrives per request in headers, held only in
+// AsyncLocalStorage for this request — never stored or logged.
+app.use(`${BASE_PATH}/api`, (req, res, next) => {
+  try {
+    const byok = llm.parseByokHeaders(req.headers);
+    return llm.runWithByok(byok, () => next());
+  } catch (e) {
+    return res.status(e.status || 400).json({ error: e.message, code: e.code || 'BYOK_INVALID' });
+  }
+});
+
 // ==================== Protect all API routes below ====================
 app.use(`${BASE_PATH}/api`, (req, res, next) => {
   // Skip auth routes
@@ -1191,6 +1202,15 @@ app.use(`${BASE_PATH}/api`, (req, res, next) => {
   // default to keep older clients working.
   const lenient = process.env.STRICT_WORKSPACE_SCOPE !== 'true';
   workspaceContext({ lenient })(req, res, next);
+});
+
+// ==================== AI provider (BYOK) ====================
+app.get(`${BASE_PATH}/api/llm/status`, rbac.requirePermission('data.read'), (req, res) => {
+  res.json({ configured: llm.isConfigured(), providers: llm.providerCatalog(), setupMessage: llm.SETUP_MESSAGE });
+});
+app.post(`${BASE_PATH}/api/llm/test`, rbac.requirePermission('agent.run'), async (req, res) => {
+  try { res.json(await llm.testByok()); }
+  catch (e) { res.status(e.status || 502).json({ error: safeError(e, 'Provider test failed. Check your key and model.'), code: e.code || 'BYOK_TEST_FAILED' }); }
 });
 
 // ==================== Campaign API ====================
@@ -3848,7 +3868,7 @@ app.post(`${BASE_PATH}/api/conductor/plan/start`, rbac.requirePermission('agent.
   try {
     const { goal } = req.body;
     if (!goal) return res.status(400).json({ error: 'goal is required' });
-    if (!llm.isConfigured()) return res.status(400).json({ error: 'LLM provider not configured (set ANTHROPIC_API_KEY or OPENAI_API_KEY)' });
+    if (!llm.isConfigured()) return res.status(400).json({ error: llm.SETUP_MESSAGE, code: 'LLM_NOT_CONFIGURED' });
 
     const planId = uuidv4();
     const workspaceId = req.workspace.id;
@@ -3902,7 +3922,7 @@ app.post(`${BASE_PATH}/api/conductor/plan`, rbac.requirePermission('agent.run'),
   try {
     const { goal } = req.body;
     if (!goal) return res.status(400).json({ error: 'goal is required' });
-    if (!llm.isConfigured()) return res.status(400).json({ error: 'LLM provider not configured (set ANTHROPIC_API_KEY or OPENAI_API_KEY)' });
+    if (!llm.isConfigured()) return res.status(400).json({ error: llm.SETUP_MESSAGE, code: 'LLM_NOT_CONFIGURED' });
 
     const { plan, cost } = await conductor.buildPlan({
       goal, workspaceId: req.workspace.id, userId: req.user.id,

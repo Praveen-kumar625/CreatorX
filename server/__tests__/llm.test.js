@@ -48,7 +48,7 @@ test('embed: throws helpful error when OPENAI_API_KEY missing', async () => {
   const llm = freshLlm();
   await assert.rejects(
     () => llm.embed('hello'),
-    /OPENAI_API_KEY not configured/
+    /Embeddings need an OpenAI key/
   );
   if (orig) process.env.OPENAI_API_KEY = orig;
 });

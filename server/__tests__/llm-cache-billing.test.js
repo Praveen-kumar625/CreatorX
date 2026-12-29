@@ -195,7 +195,7 @@ test('a non-cacheable call (temperature > 0) never consults the cache', async ()
   try {
     await assert.rejects(
       () => llm.complete({ provider: 'anthropic', model: MODEL, messages, temperature: 0.7 }),
-      /ANTHROPIC_API_KEY not set/
+      /Add your own AI provider key/
     );
   } finally {
     if (origKey !== undefined) process.env.ANTHROPIC_API_KEY = origKey;

@@ -5,6 +5,7 @@ import { useI18n } from '../i18n';
 import PasswordInput from '../components/PasswordInput';
 import FormField from '../components/FormField';
 import BrandMark from '../components/BrandMark';
+import AuthorCredit from '../components/AuthorCredit';
 
 // Login-only page. Account creation is invite-only — admins send invitation
 // links handled by AcceptInvitePage (/accept-invite?token=...).
@@ -64,6 +65,7 @@ export default function AuthPage() {
             <h1>CreatorX</h1>
           </div>
           <p className="auth-subtitle">{t('auth.subtitle')}</p>
+          <AuthorCredit variant="auth" label="A CreatorX ledger by" />
         </div>
 
         <div className="auth-card">

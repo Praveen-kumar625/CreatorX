@@ -117,7 +117,7 @@ module.exports = {
     if (!Array.isArray(input?.target_languages) || input.target_languages.length === 0) {
       throw new Error('target_languages (non-empty array) is required');
     }
-    if (!llm.isConfigured()) throw new Error('LLM provider not configured');
+    if (!llm.isConfigured()) throw Object.assign(new Error(llm.SETUP_MESSAGE), { code: 'LLM_NOT_CONFIGURED' });
 
     const langs = input.target_languages;
     ctx.emit('progress', {

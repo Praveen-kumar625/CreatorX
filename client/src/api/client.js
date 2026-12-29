@@ -2,6 +2,7 @@
 // API base path. Defaults to /api for root-hosted deploys (CreatorXes.com).
 // Override via VITE_API_BASE at build time if serving under a sub-path.
 const BASE = import.meta.env.VITE_API_BASE || '/api';
+import { byokHeaders } from './byok';
 
 // Session lives in an HttpOnly cookie set by the server. JavaScript never
 // sees or stores the session token; it only echoes the non-HttpOnly CSRF
@@ -17,7 +18,7 @@ export function csrfHeaders(method = 'GET') {
 }
 
 async function request(path, options = {}) {
-  const headers = { 'Content-Type': 'application/json', ...csrfHeaders(options.method || 'GET') };
+  const headers = { 'Content-Type': 'application/json', ...csrfHeaders(options.method || 'GET'), ...byokHeaders() };
 
   // Propagate current workspace context to the backend.
   // WorkspaceContext sets window.__CreatorX_workspace_id.
@@ -152,6 +153,8 @@ export const auth = {
 };
 
 export const api = {
+  llmStatus: () => request('/llm/status'),
+  testLlm: () => request('/llm/test', { method: 'POST', body: {} }),
   // Campaigns
   getCampaigns: () => request('/campaigns'),
   getCampaign: (id) => request(`/campaigns/${id}`),

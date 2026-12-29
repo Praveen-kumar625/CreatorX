@@ -129,7 +129,7 @@ module.exports = {
 
   async run(input, ctx) {
     if (!input?.product) throw new Error('product is required');
-    if (!llm.isConfigured()) throw new Error('LLM provider not configured');
+    if (!llm.isConfigured()) throw Object.assign(new Error(llm.SETUP_MESSAGE), { code: 'LLM_NOT_CONFIGURED' });
 
     // Optionally scrape public review URLs. Each URL is fetched safely,
     // text extracted, and appended to the corpus we hand to Claude.

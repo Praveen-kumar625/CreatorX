@@ -2,6 +2,7 @@
 import React, { useState } from 'react';
 import { useI18n } from '../i18n';
 import BrandMark from '../components/BrandMark';
+import AuthorCredit from '../components/AuthorCredit';
 
 // Public page: enter email, request a reset link.
 // We never tell the user whether the email exists — the API returns 200
@@ -46,6 +47,7 @@ export default function ForgotPasswordPage() {
             <h1>CreatorX</h1>
           </div>
           <p className="auth-subtitle">{t('forgot_password.subtitle')}</p>
+          <AuthorCredit variant="auth" label="A CreatorX ledger by" />
         </div>
 
         <div className="auth-card">

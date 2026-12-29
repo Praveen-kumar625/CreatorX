@@ -115,7 +115,7 @@ module.exports = {
 
   async run(input, ctx) {
     if (!input?.topic) throw new Error('topic is required');
-    if (!llm.isConfigured()) throw new Error('LLM provider not configured');
+    if (!llm.isConfigured()) throw Object.assign(new Error(llm.SETUP_MESSAGE), { code: 'LLM_NOT_CONFIGURED' });
 
     ctx.emit('progress', { step: 'analyzing', message: `Researching SEO for "${input.topic.slice(0, 60)}"...` });
 

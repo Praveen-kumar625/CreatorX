@@ -4,6 +4,7 @@ import { useAuth } from '../AuthContext';
 import { useI18n } from '../i18n';
 import PasswordInput from '../components/PasswordInput';
 import BrandMark from '../components/BrandMark';
+import AuthorCredit from '../components/AuthorCredit';
 
 // Invite-acceptance page reached via /#/accept-invite?token=... shared by an
 // admin. We:
@@ -119,6 +120,7 @@ export default function AcceptInvitePage() {
         <div className="auth-header">
           <div className="auth-logo"><BrandMark size="lg" /><h1>CreatorX</h1></div>
           <p className="auth-subtitle">{t('auth.accept_invite_title', { workspace: invite?.workspace_name || '—' })}</p>
+          <AuthorCredit variant="auth" label="A CreatorX ledger by" />
         </div>
         <div className="auth-card">
           <p style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: 16 }}>{t('auth.accept_invite_subtitle')}</p>

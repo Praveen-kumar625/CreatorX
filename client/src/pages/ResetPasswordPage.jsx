@@ -3,6 +3,7 @@ import React, { useEffect, useState } from 'react';
 import { useI18n } from '../i18n';
 import PasswordInput from '../components/PasswordInput';
 import BrandMark from '../components/BrandMark';
+import AuthorCredit from '../components/AuthorCredit';
 
 // Public page reached via the reset link: /#/reset-password?token=xxx.
 // User enters new password; we POST it + token, server verifies + updates.
@@ -64,6 +65,7 @@ export default function ResetPasswordPage() {
             <h1>CreatorX</h1>
           </div>
           <p className="auth-subtitle">{t('reset_password.subtitle')}</p>
+          <AuthorCredit variant="auth" label="A CreatorX ledger by" />
         </div>
 
         <div className="auth-card">
