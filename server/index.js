@@ -101,6 +101,7 @@ const jobQueue = process.env.REDIS_URL
 console.log(`[queue] Using ${process.env.REDIS_URL ? 'BullMQ + Redis' : 'in-process'} backend`);
 
 const app = express();
+app.disable('x-powered-by');
 // Cloudflare → Cloud Run: exactly one trusted proxy hop (the load balancer)
 // sits in front of us, so req.ip resolves to the real client IP instead of
 // the LB's. Rate-limit keys (server/rate-limit.js) key on req.ip.
@@ -151,13 +152,15 @@ app.use(cors({
 //   - Strict-Transport-Security: enforce HTTPS-only on prod
 const CSP_PROD = [
   "default-src 'self'",
-  "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net",
-  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "script-src 'self' 'unsafe-inline'",
+  "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https:",
-  "font-src 'self' data: https://fonts.gstatic.com",
+  "font-src 'self' data:",
+  "object-src 'none'",
+  "worker-src 'self' blob:",
   "connect-src 'self' https: wss:",
   "frame-ancestors 'none'",
-  "base-uri 'self'",
+  "base-uri 'none'",
   "form-action 'self'",
 ].join('; ');
 app.use((req, res, next) => {
@@ -166,13 +169,18 @@ app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('X-Frame-Options', 'DENY');
-  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), interest-cohort=()');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=(), bluetooth=(), interest-cohort=()');
+  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
   if (PROD) res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
   next();
 });
 
 // gzip/deflate response compression — significant bandwidth savings on JSON
 // and HTML. Skips small bodies (<1kb) and already-compressed content types.
+// Authenticated API responses carry workspace data — never let a shared
+// cache or the browser store them. Static assets keep their own caching.
+app.use(`${BASE_PATH}/api`, (req, res, next) => { res.setHeader('Cache-Control', 'no-store'); next(); });
+
 app.use(compression({
   threshold: 1024,
   filter: (req, res) => {
@@ -193,10 +201,11 @@ const RESEND_WEBHOOK_PATHS = new Set([
 app.use((req, res, next) => {
   if (RESEND_WEBHOOK_PATHS.has(req.path)) {
     express.json({
+      limit: '256kb',
       verify: (req, _res, buf) => { req.rawBody = buf; }
     })(req, res, next);
   } else {
-    express.json()(req, res, next);
+    express.json({ limit: '256kb' })(req, res, next);
   }
 });
 
@@ -319,6 +328,17 @@ app.get(`${BASE_PATH}/api/auth/setup-status`, async (req, res) => {
   }
 });
 
+
+// Password policy (NIST SP 800-63B aligned): length over composition rules.
+// Minimum 8 for user-chosen passwords; reject the most common choices.
+// Existing accounts and the bootstrap admin are unaffected (login unchanged).
+const COMMON_PASSWORDS = new Set(['password','password1','password123','12345678','123456789','qwerty123','letmein123','admin123','creatorx','iloveyou','football','sunshine','princess','welcome1','monkey123','dragon123']);
+function passwordError(password) {
+  if (!password || password.length < 8) return 'Password must be at least 8 characters';
+  if (COMMON_PASSWORDS.has(password.toLowerCase())) return 'That password is too common — choose a longer, unique one';
+  return null;
+}
+
 app.post(`${BASE_PATH}/api/auth/register`, authLimiter, async (req, res) => {
   try {
     const { setupRequired, registrationOpen } = await registrationState();
@@ -330,7 +350,7 @@ app.post(`${BASE_PATH}/api/auth/register`, authLimiter, async (req, res) => {
     }
     const { email, password, name } = req.body || {};
     if (!email || !password) return res.status(400).json({ error: 'Email and password are required' });
-    if (password.length < 6) return res.status(400).json({ error: 'Password must be at least 6 characters' });
+    { const pwErr = passwordError(password); if (pwErr) return res.status(400).json({ error: pwErr }); }
     const dup = await queryOne('SELECT id FROM users WHERE LOWER(email) = LOWER(?)', [email]);
     if (dup) return res.status(409).json({ error: 'An account with this email already exists — log in instead', code: 'EMAIL_EXISTS' });
 
@@ -456,7 +476,7 @@ app.post(`${BASE_PATH}/api/auth/reset-password`, authLimiter, async (req, res) =
   try {
     const { token, password } = req.body || {};
     if (!token || !password) return res.status(400).json({ error: 'Token and password required' });
-    if (password.length < 6) return res.status(400).json({ error: 'Password must be at least 6 characters' });
+    { const pwErr = passwordError(password); if (pwErr) return res.status(400).json({ error: pwErr }); }
 
     const tokenHash = hashResetToken(token);
     const row = await queryOne(
@@ -794,7 +814,7 @@ app.post(`${BASE_PATH}/api/invitations/:token/accept`, authLimiter, async (req, 
   try {
     const { password, name } = req.body || {};
     if (!password || !name) return res.status(400).json({ error: 'password and name are required' });
-    if (password.length < 6) return res.status(400).json({ error: 'Password must be at least 6 characters' });
+    { const pwErr = passwordError(password); if (pwErr) return res.status(400).json({ error: pwErr }); }
 
     const invite = await queryOne(
       'SELECT id, workspace_id, email, role, expires_at, accepted_at FROM invitations WHERE token = ?',
@@ -1040,7 +1060,7 @@ app.post(`${BASE_PATH}/api/auth/register-with-code`, authLimiter, async (req, re
     const code = String(rawCode || '').trim().toUpperCase();
     if (!code) return res.status(400).json({ error: 'Invite code is required', code: 'CODE_REQUIRED' });
     if (!email || !password || !name) return res.status(400).json({ error: 'email, password, and name are required' });
-    if (password.length < 6) return res.status(400).json({ error: 'Password must be at least 6 characters' });
+    { const pwErr = passwordError(password); if (pwErr) return res.status(400).json({ error: pwErr }); }
 
     // Re-validate the code under the same rules as /lookup, then atomically
     // increment used_count. SQLite + Postgres both honor row-level updates so
@@ -2460,7 +2480,7 @@ app.post(`${BASE_PATH}/api/users/invite`, authMiddleware, rbac.requirePermission
   try {
     const { email, name, password, role } = req.body;
     if (!email || !name || !password) return res.status(400).json({ error: 'email, name, and password are required' });
-    if (password.length < 6) return res.status(400).json({ error: 'Password must be at least 6 characters' });
+    { const pwErr = passwordError(password); if (pwErr) return res.status(400).json({ error: pwErr }); }
     const safeRole = rbac.ROLES.includes(role) ? role : 'editor';
     const result = await registerUser(email, password, name);
     if (result.error) return res.status(400).json({ error: result.error });

@@ -7,7 +7,7 @@
   <title>CreatorX by Praveen Kumar Jayswal — KOL Marketing Automation</title>
   <meta name="description" content="CreatorX — creator campaign workspace for planning, outreach and analytics." />
   <meta name="author" content="Praveen Kumar Jayswal" />
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎯</text></svg>" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' fill='%23d8f651'/><text x='50' y='62' font-size='34' font-family='Georgia' font-style='italic' text-anchor='middle' fill='%23161b0d'>PKJ</text></svg>" />
   <style>
     html, body { margin: 0; min-height: 100vh; background: #f6f1de; color: #161b0d;
       font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
@@ -23,10 +23,10 @@
     @keyframes boot-rule { from { transform: scaleX(.35); } to { transform: scaleX(1); } }
     @media (prefers-reduced-motion: reduce) { .boot-rule { animation: none; } }
   </style>
-<meta name="theme-color" content="#0b0e14" /></head>
+<meta name="theme-color" content="#f6f1de" /></head>
 <body>
   <div id="root">
-    <div class="boot-fallback">
+    <div class="boot-fallback" role="status" aria-live="polite">
       <h1>CreatorX</h1><div class="boot-rule" aria-hidden="true"></div>
       <p>Loading CreatorX…</p>
       <p class="boot-kicker">Opening the ledger of</p>
@@ -34,11 +34,13 @@
       <p class="boot-role">Author · Designer · Builder · PKJ</p>
     </div>
   </div>
-  <noscript><div class="boot-fallback"><h1>🎯 CreatorX</h1><p>CreatorX needs JavaScript enabled in your browser.</p></div></noscript>
+  <noscript><div class="boot-fallback"><h1>CreatorX</h1><p>CreatorX needs JavaScript turned on in your browser.</p></div></noscript>
   <script>
     // Boot watchdog: if the module bundle fails to load/execute (stale
     // cache, network drop, old browser), never sit on "Loading" forever —
-    // show the error and a hard-reload button.
+    // retry once automatically, then show the error and a reload button.
+    // main.jsx clears the bootRetry flag after a successful boot, so each
+    // fresh failure gets its own automatic retry.
     window.__creatorxBootError = '';
     window.addEventListener('error', function (e) {
       if (e && e.message) window.__creatorxBootError = e.message;
@@ -46,7 +48,7 @@
     setTimeout(function () {
       var root = document.getElementById('root');
       if (!root || !root.querySelector('.boot-fallback')) return;
-      try{if(!sessionStorage.getItem('bootRetry')){sessionStorage.setItem('bootRetry','1');location.reload();return;}}catch(e){} root.innerHTML = '<div class="boot-fallback"><h1>🎯 CreatorX</h1>' +
+      try{if(!sessionStorage.getItem('bootRetry')){sessionStorage.setItem('bootRetry','1');location.reload();return;}}catch(e){} root.innerHTML = '<div class="boot-fallback"><h1>CreatorX</h1>' +
         '<p>CreatorX could not start. Check your connection, then reload.</p>' +
         (window.__creatorxBootError ? '<p style="max-width:520px;word-break:break-word">' +
           String(window.__creatorxBootError).replace(/</g, '&lt;') + '</p>' : '') +

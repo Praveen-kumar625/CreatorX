@@ -29,6 +29,42 @@ const EMPTY_FILTERS = {
   sort: 'followers',
 };
 
+// Avatar with an initials fallback: profile CDNs hotlink-block and URLs rot,
+// so a failed (or missing) image must still identify the creator instead of
+// leaving a broken-image glyph or a blank circle.
+function CreatorAvatar({ creator }) {
+  const [failed, setFailed] = useState(false);
+  const name = creator.display_name || creator.username || '?';
+  const initials = name.trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase() || '?';
+  if (!creator.avatar_url || failed) {
+    return (
+      <div
+        aria-hidden="true"
+        style={{
+          width: 40, height: 40, borderRadius: '50%', flexShrink: 0,
+          display: 'flex', alignItems: 'center', justifyContent: 'center',
+          background: 'var(--accent-light)', color: 'var(--accent-text)',
+          fontSize: 14, fontWeight: 700, letterSpacing: 0.5,
+        }}
+      >
+        {initials}
+      </div>
+    );
+  }
+  return (
+    <img
+      src={creator.avatar_url}
+      alt=""
+      width="40"
+      height="40"
+      loading="lazy"
+      referrerPolicy="no-referrer"
+      onError={() => setFailed(true)}
+      style={{ borderRadius: '50%', objectFit: 'cover', flexShrink: 0, background: 'var(--bg-input)' }}
+    />
+  );
+}
+
 function formatFollowers(n) {
   const v = Number(n) || 0;
   if (v >= 1_000_000) return `${(v / 1_000_000).toFixed(1)}M`;
@@ -267,9 +303,8 @@ export default function MarketplacePage() {
             {items.map(c => (
               <div className="card" key={c.id} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                  {c.avatar_url
-                    ? <img src={c.avatar_url} alt="" width="40" height="40" style={{ borderRadius: '50%', objectFit: 'cover', flexShrink: 0, background: 'var(--bg-input)' }} />
-                    : <div aria-hidden="true" style={{ width: 40, height: 40, borderRadius: '50%', background: 'var(--bg-input)', flexShrink: 0 }} />}
+                  {/* Keyed by URL so a recycled card resets its failed state. */}
+                  <CreatorAvatar key={c.avatar_url || c.id} creator={c} />
                   <div style={{ minWidth: 0, flex: 1 }}>
                     <div style={{ fontWeight: 600, fontSize: 14, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                       {c.display_name || c.username}

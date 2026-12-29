@@ -21,6 +21,7 @@ export default function ConnectionsPage() {
   const [loading, setLoading] = useState(true);
   const [apiKeyModal, setApiKeyModal] = useState(null); // provider obj or null
   const [apiKeyValues, setApiKeyValues] = useState({});
+  const [apiKeyErrors, setApiKeyErrors] = useState({});
   const [apiKeySaving, setApiKeySaving] = useState(false);
   const [mailboxEditor, setMailboxEditor] = useState(null); // null | 'new' | mailbox row
   const [loadError, setLoadError] = useState(null);
@@ -141,6 +142,7 @@ export default function ConnectionsPage() {
       const initial = {};
       for (const f of (p.fields || [])) initial[f.name] = '';
       setApiKeyValues(initial);
+      setApiKeyErrors({});
       setApiKeyModal(p);
       return;
     }
@@ -176,21 +178,48 @@ export default function ConnectionsPage() {
     } catch (e) { toast.error(e.message); }
   }
 
-  async function handleApiKeySubmit() {
-    if (!apiKeyModal) return;
-    for (const f of apiKeyModal.fields) {
-      if (!apiKeyValues[f.name] || String(apiKeyValues[f.name]).trim() === '') {
-        toast.error(t('connections.field_required', { label: f.label }));
-        return;
+  // Medium / Ghost / WordPress credential validation. Empty or malformed
+  // values must fail here with a visible per-field error — never reach the
+  // server and never look like a successful connect.
+  function validateApiKeyField(f, raw) {
+    const v = String(raw || '').trim();
+    if (!v) return t('connections.field_required', { label: f.label });
+    if (f.name === 'site_url') {
+      try {
+        const u = new URL(v);
+        if (!['http:', 'https:'].includes(u.protocol) || !u.hostname) throw new Error('bad url');
+      } catch {
+        return `${f.label} must be a valid URL, e.g. https://yoursite.com`;
       }
     }
+    if (f.name === 'admin_api_key' && !/^[^:\s]+:[^:\s]+$/.test(v)) {
+      return 'Admin API Key must be in id:secret format (Ghost Admin → Integrations → Add custom integration).';
+    }
+    if (f.name === 'integration_token' && /\s/.test(v)) {
+      return `${f.label} must not contain spaces.`;
+    }
+    return '';
+  }
+
+  async function handleApiKeySubmit() {
+    if (!apiKeyModal) return;
+    const errors = {};
+    const fields = {};
+    for (const f of apiKeyModal.fields) {
+      fields[f.name] = String(apiKeyValues[f.name] || '').trim();
+      const err = validateApiKeyField(f, fields[f.name]);
+      if (err) errors[f.name] = err;
+    }
+    setApiKeyErrors(errors);
+    const firstError = Object.values(errors)[0];
+    if (firstError) { toast.error(firstError); return; }
     setApiKeySaving(true);
     try {
       const ws = window.__CreatorX_workspace_id;
       const headers = { 'Content-Type': 'application/json', ...csrfHeaders('POST') };
       if (ws) headers['X-Workspace-Id'] = ws;
       const r = await fetch(`/api/publish/connect/${apiKeyModal.id}`, {
-        method: 'POST', headers, credentials: 'same-origin', body: JSON.stringify({ fields: apiKeyValues }),
+        method: 'POST', headers, credentials: 'same-origin', body: JSON.stringify({ fields }),
       });
       const data = await r.json();
       if (!r.ok) throw new Error(data.error || 'Failed to connect');
@@ -424,23 +453,35 @@ export default function ConnectionsPage() {
           <p style={{ color: 'var(--text-secondary)', fontSize: 13, marginBottom: 16 }}>
             {t('connections.api_key_modal_help')}
           </p>
+          <form noValidate onSubmit={e => { e.preventDefault(); handleApiKeySubmit(); }}>
           {apiKeyModal.fields.map(f => (
-            <FormField key={f.name} label={f.label} hint={f.help} style={{ marginBottom: 12 }}>
+            <FormField key={f.name} label={f.label} hint={f.help} required
+              error={apiKeyErrors[f.name]} style={{ marginBottom: 12 }}>
               <input
                 type={f.type === 'password' ? 'password' : 'text'}
+                name={f.name}
+                required
+                autoComplete={f.type === 'password' ? 'off' : f.name === 'username' ? 'username' : f.name === 'site_url' ? 'url' : 'off'}
+                inputMode={f.name === 'site_url' ? 'url' : undefined}
+                autoCapitalize="off"
+                spellCheck={false}
                 value={apiKeyValues[f.name] || ''}
-                onChange={e => setApiKeyValues(v => ({ ...v, [f.name]: e.target.value }))}
+                onChange={e => {
+                  setApiKeyValues(v => ({ ...v, [f.name]: e.target.value }));
+                  setApiKeyErrors(v => (v[f.name] ? { ...v, [f.name]: '' } : v));
+                }}
                 className="form-input"
                 style={{ width: '100%' }}
               />
             </FormField>
           ))}
           <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 16 }}>
-            <button className="btn btn-secondary" onClick={() => setApiKeyModal(null)} disabled={apiKeySaving}>{t('common.cancel')}</button>
-            <button className="btn btn-primary" onClick={handleApiKeySubmit} disabled={apiKeySaving}>
+            <button type="button" className="btn btn-secondary" onClick={() => setApiKeyModal(null)} disabled={apiKeySaving}>{t('common.cancel')}</button>
+            <button type="submit" className="btn btn-primary" disabled={apiKeySaving}>
               {apiKeySaving ? t('connections.api_key_connecting') : t('connections.connect')}
             </button>
           </div>
+          </form>
         </Modal>
       )}
     </div>
@@ -530,6 +571,10 @@ function MailboxEditorModal({ mailbox, onCancel, onSave, t }) {
     >
       <input
         type="password"
+        name="api_key"
+        autoComplete="off"
+        autoCapitalize="off"
+        spellCheck={false}
         className="form-input"
         placeholder={isEdit ? t('connections.mailbox_api_key_edit_ph') : 're_xxx...'}
         value={form.credentials.api_key || ''}
@@ -547,10 +592,10 @@ function MailboxEditorModal({ mailbox, onCancel, onSave, t }) {
         </FormField>
       </div>
       <FormField label={t('connections.smtp_user')} style={{ marginBottom: 10 }}>
-        <input className="form-input" value={form.credentials.smtp_user} onChange={e => setForm(f => ({ ...f, credentials: { ...f.credentials, smtp_user: e.target.value } }))} />
+        <input name="smtp_user" autoComplete="username" autoCapitalize="off" spellCheck={false} className="form-input" value={form.credentials.smtp_user} onChange={e => setForm(f => ({ ...f, credentials: { ...f.credentials, smtp_user: e.target.value } }))} />
       </FormField>
       <FormField label={t('connections.smtp_password')} style={{ marginBottom: 12 }}>
-        <input type="password" className="form-input" placeholder={isEdit ? t('connections.mailbox_api_key_edit_ph') : ''} value={form.credentials.smtp_pass} onChange={e => setForm(f => ({ ...f, credentials: { ...f.credentials, smtp_pass: e.target.value } }))} />
+        <input type="password" name="smtp_pass" autoComplete="new-password" autoCapitalize="off" spellCheck={false} className="form-input" placeholder={isEdit ? t('connections.mailbox_api_key_edit_ph') : ''} value={form.credentials.smtp_pass} onChange={e => setForm(f => ({ ...f, credentials: { ...f.credentials, smtp_pass: e.target.value } }))} />
       </FormField>
     </>
   );

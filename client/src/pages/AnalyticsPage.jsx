@@ -1,5 +1,5 @@
 /* Author: Praveen Kumar Jayswal */
-import React, { useState, useEffect, useMemo, Suspense, lazy } from 'react';
+import React, { useState, useEffect, useMemo, useRef, Suspense, lazy } from 'react';
 import { api } from '../api/client';
 import { useI18n } from '../i18n';
 import ErrorCard from '../components/ErrorCard';
@@ -55,16 +55,25 @@ export default function AnalyticsPage() {
     setLoading(false);
   }
 
+  // Guards against a slow earlier window/agent response overwriting a newer
+  // one: without it, changing 24 → 3 months could leave the select showing
+  // "Last 3 months" over 24 months of data, i.e. the filter looks broken.
+  const usageSeq = useRef(0);
+
   async function loadUsage() {
+    const seq = ++usageSeq.current;
     setUsageLoading(true);
     try {
       const u = await api.getUsage({ months: usageMonths, agent: usageAgent || undefined });
+      if (seq !== usageSeq.current) return;
       setUsage(u);
       setUsageError(null);
     } catch (e) {
+      if (seq !== usageSeq.current) return;
       setUsageError(e);
+    } finally {
+      if (seq === usageSeq.current) setUsageLoading(false);
     }
-    setUsageLoading(false);
   }
 
   // Provider usage is billed in USD cents; Analytics shows rupees.
@@ -136,11 +145,12 @@ export default function AnalyticsPage() {
       )}
 
       {/* ==================== Usage ledger (month × agent) ==================== */}
-      <div className="card" style={{ marginTop: 16 }}>
+      <div className="card" style={{ marginTop: 16 }} aria-busy={usageLoading}>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'flex-end', justifyContent: 'space-between', marginBottom: 14 }}>
           <div>
             <h3 style={{ marginBottom: 4 }}>{t('usage.title')}</h3>
             <p style={{ fontSize: 12, color: 'var(--text-muted)', margin: 0 }}>{t('usage.subtitle')}</p>
+            <p style={{ fontSize: 12, color: 'var(--text-secondary)', margin: '4px 0 0', maxWidth: 560 }}>{t('usage.byok_note')}</p>
           </div>
           {/* One filter row above everything it scopes — chart and table read
               the same slice. */}

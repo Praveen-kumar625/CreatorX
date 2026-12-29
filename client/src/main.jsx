@@ -36,3 +36,15 @@ ReactDOM.createRoot(document.getElementById('root')).render(
     </HashRouter>
   </React.StrictMode>
 );
+
+// Successful boot: once React has painted over the static fallback in
+// index.html, clear the watchdog's one-time reload flag. Without this, a
+// flag set by an earlier failed load would stay for the whole tab session
+// and a later failure would skip its automatic retry. The fallback check
+// keeps the flag in place if the render never replaced the loading screen.
+requestAnimationFrame(() => {
+  requestAnimationFrame(() => {
+    if (document.querySelector('#root .boot-fallback')) return;
+    try { sessionStorage.removeItem('bootRetry'); } catch { /* storage unavailable */ }
+  });
+});

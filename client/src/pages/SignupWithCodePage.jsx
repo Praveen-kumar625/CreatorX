@@ -67,7 +67,7 @@ export default function SignupWithCodePage() {
     setSubmitError('');
     if (!form.name.trim()) { setSubmitError(t('auth.please_enter_name')); return; }
     if (!form.email.trim()) { setSubmitError(t('signup.please_enter_email')); return; }
-    if (form.password.length < 6) { setSubmitError(t('auth.password_too_short')); return; }
+    if (form.password.length < 8) { setSubmitError(t('auth.password_too_short')); return; }
 
     setSubmitting(true);
     try {

@@ -13,7 +13,7 @@
 
 <img src="https://img.shields.io/badge/BYOK-9%20AI%20providers-161B0D?style=flat-square&labelColor=EEF7C8" alt="Bring your own key, nine AI providers"/>
 <img src="https://img.shields.io/badge/ANALYTICS-%E2%82%B9%20Indian%20Rupees-161B0D?style=flat-square&labelColor=EEF7C8" alt="Analytics in Indian Rupees"/>
-<img src="https://img.shields.io/badge/TESTS-766%20server%20%C2%B7%2088%20client-161B0D?style=flat-square&labelColor=EEF7C8" alt="766 server and 88 client tests passing"/>
+<img src="https://img.shields.io/badge/TESTS-766%20server%20%C2%B7%2090%20client-161B0D?style=flat-square&labelColor=EEF7C8" alt="766 server and 90 client tests passing"/>
 <img src="https://img.shields.io/badge/RESPONSIVE-320px%20%E2%86%92%201920px-161B0D?style=flat-square&labelColor=EEF7C8" alt="Responsive from 320 to 1920 pixels"/>
 
 <sub>CREATOR DISCOVERY &nbsp;·&nbsp; CAMPAIGNS &nbsp;·&nbsp; PIPELINE &nbsp;·&nbsp; OUTREACH &nbsp;·&nbsp; ANALYTICS IN ₹</sub>
@@ -206,7 +206,7 @@ the admin account.
 
 ## § 08 — Verification, entered plainly
 
-**Server 766/766 · Client 88/88 · Build passing · 28 routes × 12 viewports, zero overflow · Focus visible, reduced-motion honoured.**
+**Server 766/766 · Client 90/90 · Build passing · 28 routes × 12 viewports, zero overflow · Focus visible, reduced-motion honoured.**
 
 A build that merely starts proves nothing. These figures are from the test
 suites and browser sweeps run against this codebase — re-run them before any

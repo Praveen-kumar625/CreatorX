@@ -8,7 +8,7 @@ RUN apt-get update && apt-get install -y python3 make g++ && rm -rf /var/lib/apt
 
 # Install server dependencies from the lockfile.
 COPY package*.json ./
-RUN npm ci --only=production
+RUN npm ci --omit=dev
 
 # Install client dependencies and build
 COPY client/package*.json client/
@@ -25,9 +25,7 @@ COPY packages/ packages/
 # Copy server code
 COPY server/ server/
 
-# Copy docs/ — server/changelog.js reads docs/CHANGELOG.md at runtime to
-# expose release notes via /api/changelog. Without this the parsed entries
-# come back empty in prod.
+# Changelog lives in server/CHANGELOG.md (copied with server/ above).
 
 # Expose port
 ENV NODE_ENV=production
@@ -35,4 +33,7 @@ ENV PORT=8080
 ENV BASE_PATH=""
 EXPOSE 8080
 
+RUN chown -R node:node /app
+USER node
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||8080)+'/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 CMD ["node", "server/index.js"]

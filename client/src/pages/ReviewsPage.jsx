@@ -25,10 +25,36 @@ export default function ReviewsPage() {
   const [limit, setLimit] = useState(200);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState(null);
+  const [errors, setErrors] = useState({});
+
+  // Empty/invalid input must show a clear per-field error and stop here —
+  // no API call, no fake success.
+  function validate() {
+    const errs = {};
+    const id = appId.trim();
+    const sourceLabel = SOURCES.find(s => s.value === source)?.label || source;
+    if (!id) errs.appId = t('reviews.app_id_required');
+    else if ((source === 'steam' || source === 'app-store') && !/^\d+$/.test(id)) {
+      errs.appId = `${sourceLabel} App ID must be numeric, e.g. ${source === 'steam' ? '12210' : '1234567890'}.`;
+    } else if (source === 'play-store' && !/^[a-zA-Z][\w]*(\.[a-zA-Z][\w]*)+$/.test(id)) {
+      errs.appId = 'Play Store App ID must be a package name, e.g. com.example.app.';
+    }
+    if (source !== 'steam' && !/^[a-z]{2}$/.test(country.trim())) {
+      errs.country = 'Country must be a 2-letter code, e.g. us or in.';
+    }
+    const n = Number(limit);
+    if (!Number.isInteger(n) || n < 10 || n > 500) {
+      errs.limit = 'Limit must be a whole number between 10 and 500.';
+    }
+    return errs;
+  }
 
   async function handleHarvest(e) {
     e?.preventDefault?.();
-    if (!appId.trim()) { toast.warning(t('reviews.app_id_required')); return; }
+    const errs = validate();
+    setErrors(errs);
+    const firstError = Object.values(errs)[0];
+    if (firstError) { toast.warning(firstError); return; }
     setBusy(true);
     setResult(null);
     try {
@@ -58,11 +84,11 @@ export default function ReviewsPage() {
 
       <div className="card" style={{ marginBottom: 16 }}>
         <h3 style={{ marginBottom: 12, fontSize: 16 }}>{t('reviews.harvest_title')}</h3>
-        <form onSubmit={handleHarvest}>
+        <form noValidate onSubmit={handleHarvest}>
           <div className="responsive-review-row">
             <div className="form-group" style={{ marginBottom: 0 }}>
               <label className="form-label" htmlFor="reviews-source">{t('reviews.source')}</label>
-              <select id="reviews-source" className="form-select" value={source} onChange={e => setSource(e.target.value)}>
+              <select id="reviews-source" className="form-select" value={source} onChange={e => { setSource(e.target.value); setErrors({}); }}>
                 {SOURCES.map(s => <option key={s.value} value={s.value}>{s.label}</option>)}
               </select>
             </div>
@@ -72,10 +98,17 @@ export default function ReviewsPage() {
                 id="reviews-appid"
                 className="form-input"
                 type="text"
+                required
+                autoComplete="off"
+                autoCapitalize="off"
+                spellCheck={false}
+                aria-invalid={errors.appId ? true : undefined}
+                aria-describedby={errors.appId ? 'reviews-appid-error' : undefined}
                 placeholder={SOURCES.find(s => s.value === source)?.placeholder}
                 value={appId}
-                onChange={e => setAppId(e.target.value)}
+                onChange={e => { setAppId(e.target.value); setErrors(v => ({ ...v, appId: '' })); }}
               />
+              {errors.appId && <p id="reviews-appid-error" role="alert" style={{ fontSize: 12, color: 'var(--danger)', marginTop: 4, marginBottom: 0 }}>{errors.appId}</p>}
             </div>
             <div className="form-group" style={{ marginBottom: 0 }}>
               <label className="form-label" htmlFor="reviews-country">{t('reviews.country')}</label>
@@ -83,11 +116,14 @@ export default function ReviewsPage() {
                 id="reviews-country"
                 className="form-input"
                 type="text"
+                aria-invalid={errors.country ? true : undefined}
+                aria-describedby={errors.country ? 'reviews-country-error' : undefined}
                 value={country}
-                onChange={e => setCountry(e.target.value.toLowerCase().slice(0, 2))}
+                onChange={e => { setCountry(e.target.value.toLowerCase().slice(0, 2)); setErrors(v => ({ ...v, country: '' })); }}
                 disabled={source === 'steam'}
                 title={source === 'steam' ? t('reviews.country_na_steam') : ''}
               />
+              {errors.country && <p id="reviews-country-error" role="alert" style={{ fontSize: 12, color: 'var(--danger)', marginTop: 4, marginBottom: 0 }}>{errors.country}</p>}
             </div>
             <div className="form-group" style={{ marginBottom: 0 }}>
               <label className="form-label" htmlFor="reviews-limit">{t('reviews.limit')}</label>
@@ -97,9 +133,12 @@ export default function ReviewsPage() {
                 type="number"
                 min="10"
                 max="500"
+                aria-invalid={errors.limit ? true : undefined}
+                aria-describedby={errors.limit ? 'reviews-limit-error' : undefined}
                 value={limit}
-                onChange={e => setLimit(e.target.value)}
+                onChange={e => { setLimit(e.target.value); setErrors(v => ({ ...v, limit: '' })); }}
               />
+              {errors.limit && <p id="reviews-limit-error" role="alert" style={{ fontSize: 12, color: 'var(--danger)', marginTop: 4, marginBottom: 0 }}>{errors.limit}</p>}
             </div>
           </div>
           <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 8 }}>{t('reviews.harvest_hint')}</p>

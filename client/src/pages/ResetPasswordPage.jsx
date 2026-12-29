@@ -32,7 +32,7 @@ export default function ResetPasswordPage() {
     e.preventDefault();
     setError('');
     if (!token) { setError(t('reset_password.no_token')); return; }
-    if (password.length < 6) { setError(t('auth.password_too_short')); return; }
+    if (password.length < 8) { setError(t('auth.password_too_short')); return; }
     if (password !== confirm) { setError(t('reset_password.mismatch')); return; }
     setSubmitting(true);
     try {

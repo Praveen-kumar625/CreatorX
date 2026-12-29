@@ -3,8 +3,19 @@ import React, { useEffect, useState } from 'react';
 import { api } from '../api/client';
 import { useToast } from './Toast';
 import { useConfirm } from './ConfirmDialog';
-import { useI18n } from '../i18n';
+import { useI18n, enumLabel } from '../i18n';
 import { Drawer } from './Modal';
+
+// Show readable labels ("Chinese · Affiliate") instead of the raw codes
+// stored on the template ("zh · affiliate"). Unknown codes stay as-is.
+const KNOWN_LANGUAGES = ['en', 'zh', 'ja', 'ko'];
+const KNOWN_COOP_TYPES = ['affiliate', 'paid', 'any'];
+function languageLabel(t, code) {
+  return KNOWN_LANGUAGES.includes(code) ? enumLabel(t, 'templates', `language_${code}`) : (code || '');
+}
+function coopLabel(t, type) {
+  return KNOWN_COOP_TYPES.includes(type) ? enumLabel(t, 'templates', `coop_${type}`) : (type || '');
+}
 
 const AVAILABLE_VARS = [
   'kol_name', 'kol_handle', 'platform', 'followers', 'category',
@@ -141,7 +152,7 @@ export default function TemplateManagerDrawer({ onClose }) {
                               )}
                             </div>
                             <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                              {tp.language} {tp.cooperation_type ? `· ${tp.cooperation_type}` : ''}
+                              {languageLabel(t, tp.language)} {tp.cooperation_type ? `· ${coopLabel(t, tp.cooperation_type)}` : ''}
                             </div>
                           </div>
                           <div style={{ display: 'flex', gap: 6 }}>
@@ -191,7 +202,7 @@ export default function TemplateManagerDrawer({ onClose }) {
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                         <div>
                           <div style={{ fontWeight: 600 }}>{tp.name}</div>
-                          <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{tp.language} · {tp.cooperation_type}</div>
+                          <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{languageLabel(t, tp.language)} · {coopLabel(t, tp.cooperation_type)}</div>
                         </div>
                         <span className="badge badge-gray">{t('templates.builtin_tag')}</span>
                       </div>
@@ -233,10 +244,10 @@ function TemplateEditor({ template, onCancel, onSave, t }) {
         <div style={{ flex: 1 }}>
           <label style={labelStyle}>{t('templates.language')}</label>
           <select className="form-select" value={form.language} onChange={e => setForm(f => ({ ...f, language: e.target.value }))}>
-            <option value="en">English</option>
-            <option value="zh">Chinese</option>
-            <option value="ja">Japanese</option>
-            <option value="ko">Korean</option>
+            <option value="en">{t('templates.language_en')}</option>
+            <option value="zh">{t('templates.language_zh')}</option>
+            <option value="ja">{t('templates.language_ja')}</option>
+            <option value="ko">{t('templates.language_ko')}</option>
           </select>
         </div>
         <div style={{ flex: 1 }}>

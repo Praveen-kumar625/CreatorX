@@ -494,6 +494,7 @@ export default function ContentStudio() {
               <img
                 src={currentOutput.url}
                 alt={currentOutput.original_brief || 'Generated image'}
+                loading="lazy" decoding="async"
                 style={{
                   width: '100%', borderRadius: 8, border: '1px solid var(--border)',
                   marginBottom: 12,
@@ -679,7 +680,7 @@ export default function ContentStudio() {
                   <a href={p.body} target="_blank" rel="noopener noreferrer">
                     <img
                       src={p.body}
-                      alt={p.title || 'Image'}
+                      alt={p.title || 'Image'} loading="lazy" decoding="async"
                       style={{ width: '100%', height: 160, objectFit: 'cover', borderRadius: 6, marginBottom: 6, background: 'var(--bg-input)' }}
                       onError={e => { e.currentTarget.style.display = 'none'; }}
                     />

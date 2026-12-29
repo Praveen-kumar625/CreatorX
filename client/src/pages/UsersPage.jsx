@@ -194,10 +194,10 @@ export default function UsersPage() {
                   </td>
                   <td>
                     <div className="btn-group">
-                      <button className="btn btn-sm btn-secondary" onClick={() => handleChangeRole(u)} disabled={u.id === currentUser?.id}>
+                      <button type="button" className="btn btn-sm btn-secondary" onClick={() => handleChangeRole(u)} disabled={u.id === currentUser?.id} title={u.id === currentUser?.id ? 'You cannot change your own role' : undefined} aria-disabled={u.id === currentUser?.id}>
                         {t('users.btn_change_role')}
                       </button>
-                      <button className="btn btn-sm btn-danger" onClick={() => handleDelete(u)} disabled={u.id === currentUser?.id}>
+                      <button type="button" className="btn btn-sm btn-danger" onClick={() => handleDelete(u)} disabled={u.id === currentUser?.id} title={u.id === currentUser?.id ? 'You cannot delete your own account here' : undefined} aria-disabled={u.id === currentUser?.id}>
                         {t('users.btn_delete')}
                       </button>
                     </div>

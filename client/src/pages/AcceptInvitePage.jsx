@@ -57,7 +57,7 @@ export default function AcceptInvitePage() {
     e.preventDefault();
     setSubmitError('');
     if (!form.name.trim()) { setSubmitError(t('auth.please_enter_name')); return; }
-    if (form.password.length < 6) { setSubmitError(t('auth.password_too_short')); return; }
+    if (form.password.length < 8) { setSubmitError(t('auth.password_too_short')); return; }
     setSubmitting(true);
     try {
       const res = await fetch(`/api/invitations/${encodeURIComponent(token)}/accept`, {

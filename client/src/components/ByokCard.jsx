@@ -9,41 +9,52 @@ export default function ByokCard() {
   const toast = useToast();
   const existing = loadByok();
   const [provider, setProvider] = useState(existing?.provider || 'anthropic');
-  const [model, setModel] = useState(existing?.model || BYOK_PROVIDERS[0].defaultModel);
+  const [model, setModel] = useState(existing?.model
+    || BYOK_PROVIDERS.find(p => p.id === existing?.provider)?.defaultModel
+    || BYOK_PROVIDERS[0].defaultModel);
   const [apiKey, setApiKey] = useState('');
   const [baseUrl, setBaseUrl] = useState(existing?.baseUrl || '');
-  const [saved, setSaved] = useState(!!existing);
+  const [savedProvider, setSavedProvider] = useState(existing?.provider || null);
   const [testing, setTesting] = useState(false);
   const [status, setStatus] = useState('');
 
+  const providerMeta = BYOK_PROVIDERS.find(p => p.id === provider) || BYOK_PROVIDERS[0];
+  const providerLabel = providerMeta.label;
+  const saved = savedProvider === provider;
+
   function chooseProvider(id) {
     setProvider(id);
+    setStatus('');
     const meta = BYOK_PROVIDERS.find(p => p.id === id);
     if (meta) setModel(meta.defaultModel);
   }
   function handleSave() {
-    const key = apiKey.trim() || existing?.apiKey || '';
-    if (!key) { toast.error('Paste your API key first.'); return; }
+    // Re-read storage: `existing` is only the mount-time snapshot, so it
+    // goes stale after a save/remove in this same session.
+    const stored = loadByok();
+    const key = apiKey.trim() || (stored?.provider === provider ? stored.apiKey : '');
+    if (!key) { toast.error(`Paste your ${providerLabel} API key first.`); return false; }
     saveByok({ provider, apiKey: key, model, baseUrl });
-    setSaved(true); setApiKey('');
-    toast.success('Your key is saved in this browser only.');
+    setSavedProvider(provider); setApiKey('');
+    toast.success(`Your ${providerLabel} key is saved in this browser only.`);
+    return true;
   }
   async function handleTest() {
-    handleSave();
-    if (!(apiKey.trim() || existing?.apiKey)) return;
+    if (!handleSave()) return;
     setTesting(true); setStatus('');
     try {
       const r = await api.testLlm();
-      setStatus(`Connected: ${r.provider} · ${r.model}`);
-      toast.success('AI provider connected.');
+      const connectedLabel = BYOK_PROVIDERS.find(p => p.id === r.provider)?.label || r.provider;
+      setStatus(`Connected: ${connectedLabel} · ${r.model}`);
+      toast.success(`${connectedLabel} connected.`);
     } catch (e) {
       setStatus(e.message || 'Test failed. Check your key and model.');
       toast.error(e.message || 'Test failed.');
     } finally { setTesting(false); }
   }
   function handleRemove() {
-    clearByok(); setSaved(false); setApiKey(''); setBaseUrl(''); setStatus('');
-    toast.success('Your key was removed from this browser.');
+    clearByok(); setSavedProvider(null); setApiKey(''); setBaseUrl(''); setStatus('');
+    toast.success(`Your ${BYOK_PROVIDERS.find(p => p.id === savedProvider)?.label || providerLabel} key was removed from this browser.`);
   }
 
   return (
@@ -52,12 +63,13 @@ export default function ByokCard() {
         <h3 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
           <KeyRound size={18} aria-hidden="true" /> Your AI provider key
         </h3>
-        <span className={`badge ${saved ? 'badge-green' : 'badge-orange'}`}>{saved ? 'Key saved in this browser' : 'Not added yet'}</span>
+        <span className={`badge ${saved ? 'badge-green' : 'badge-orange'}`}>{saved ? `${providerLabel} key saved in this browser` : `${providerLabel} key not added yet`}</span>
       </div>
       <p style={{ fontSize: 13, color: 'var(--text-muted)' }}>
-        Use your own Anthropic, OpenAI, Gemini, OpenRouter, Groq, DeepSeek, Ollama Cloud, Azure or custom OpenAI-compatible key.
-        It stays in this browser, is sent only for each AI request, and is never
-        stored or logged on the server. Usage is billed by your provider to you.
+        Use your own {providerLabel} key. It stays in this browser, is sent
+        only for each AI request, and is never stored or logged on the server.
+        Usage is billed by {providerLabel} to you. Switch Provider above to
+        use a different provider instead.
       </p>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(220px,100%),1fr))', gap: 12 }}>
         <label style={{ display: 'grid', gap: 6, fontSize: 13 }}>Provider
@@ -68,33 +80,33 @@ export default function ByokCard() {
         <label style={{ display: 'grid', gap: 6, fontSize: 13 }}>Model
           <input className="input" value={model} onChange={e => setModel(e.target.value)} autoComplete="off" />
         </label>
-        {BYOK_PROVIDERS.find(p => p.id === provider)?.needsBaseUrl && (
+        {providerMeta.needsBaseUrl && (
           <label style={{ display: 'grid', gap: 6, fontSize: 13 }}>Base URL
             <input className="input" value={baseUrl} onChange={e => setBaseUrl(e.target.value)}
-              placeholder={BYOK_PROVIDERS.find(p => p.id === provider)?.baseUrlPlaceholder}
+              placeholder={providerMeta.baseUrlPlaceholder}
               autoComplete="off" autoCapitalize="off" spellCheck={false} />
           </label>
         )}
-        <label style={{ display: 'grid', gap: 6, fontSize: 13 }}>Your API key
-          <input className="input" type="password" value={apiKey} onChange={e => setApiKey(e.target.value)}
-            placeholder={saved ? 'Saved — paste a new key to replace it' : 'Paste your API key'}
+        <label style={{ display: 'grid', gap: 6, fontSize: 13 }}>Your {providerLabel} API key
+          <input className="input" type="password" name="byok_api_key" value={apiKey} onChange={e => setApiKey(e.target.value)}
+            placeholder={saved ? `Saved — paste a new ${providerLabel} key to replace it` : `Paste your ${providerLabel} API key`}
             autoComplete="off" autoCapitalize="off" spellCheck={false} />
         </label>
       </div>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 14 }}>
-        <button className="btn btn-primary btn-sm" onClick={handleSave}>Save in this browser</button>
-        <button className="btn btn-secondary btn-sm" onClick={handleTest} disabled={testing}>
+        <button type="button" className="btn btn-primary btn-sm" onClick={handleSave}>Save in this browser</button>
+        <button type="button" className="btn btn-secondary btn-sm" onClick={handleTest} disabled={testing}>
           {testing ? 'Testing…' : 'Test connection'}
         </button>
-        {saved && (
-          <button className="btn btn-secondary btn-sm" onClick={handleRemove}>
-            <Trash2 size={14} aria-hidden="true" /> Remove key
+        {savedProvider && (
+          <button type="button" className="btn btn-secondary btn-sm" onClick={handleRemove}>
+            <Trash2 size={14} aria-hidden="true" /> Remove {BYOK_PROVIDERS.find(p => p.id === savedProvider)?.label || ''} key
           </button>
         )}
       </div>
       {status && <p role="status" style={{ fontSize: 13, marginBottom: 0 }}>{status}</p>}
       <p style={{ fontSize: 12, color: 'var(--text-muted)', display: 'flex', gap: 6, alignItems: 'center' }}>
-        <ShieldCheck size={14} aria-hidden="true" /> On a shared device, remove your key after use.
+        <ShieldCheck size={14} aria-hidden="true" /> On a shared device, remove your {providerLabel} key after use.
       </p>
     </div>
   );

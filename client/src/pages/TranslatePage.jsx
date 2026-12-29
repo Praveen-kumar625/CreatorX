@@ -24,7 +24,9 @@ export default function TranslatePage() {
   const [content, setContent] = useState('');
   const [sourceLang, setSourceLang] = useState('');
   const [format, setFormat] = useState('');
-  const [targets, setTargets] = useState(['es', 'fr', 'de', 'ja', 'zh-CN']);
+  // Start with nothing selected: every language is a separate paid
+  // translation, so the user picks exactly what they need.
+  const [targets, setTargets] = useState([]);
   const [customLang, setCustomLang] = useState('');
   const [toneWords, setToneWords] = useState('');
   const [preserveTerms, setPreserveTerms] = useState('');
@@ -79,7 +81,8 @@ export default function TranslatePage() {
       }
       const r = await api.translate(body);
       setResult(r);
-      toast.success(t('translate.ready', { count: r.translations?.length || 0 }));
+      const readyCount = r.translations?.length || 0;
+      toast.success(readyCount === 1 ? t('translate.ready_one') : t('translate.ready', { count: readyCount }));
     } catch (e) {
       toast.error(e.message);
     }
@@ -97,7 +100,9 @@ export default function TranslatePage() {
     return t(`translate.lang_${code}`) || code;
   }
 
-  const runLabel = targets.length === 1 ? t('translate.run_one') : t('translate.run', { count: targets.length });
+  const runLabel = targets.length === 0
+    ? t('translate.run_none')
+    : targets.length === 1 ? t('translate.run_one') : t('translate.run', { count: targets.length });
 
   return (
     <div className="page-container fade-in">
@@ -207,6 +212,14 @@ export default function TranslatePage() {
             </div>
           )}
 
+          {targets.length > 0 && (
+            <p role="note" style={{ marginTop: 16, marginBottom: 0, fontSize: 12, lineHeight: 1.5, color: 'var(--text-muted)' }}>
+              {targets.length === 1
+                ? t('translate.cost_warning_one')
+                : t('translate.cost_warning', { count: targets.length })}
+            </p>
+          )}
+
           <div style={{ marginTop: 16 }}>
             <button
               className="btn btn-primary"
@@ -229,7 +242,7 @@ export default function TranslatePage() {
 
           {busy && (
             <div className="card" style={{ textAlign: 'center', padding: 48 }}>
-              <p>{t('translate.translating_msg', { count: targets.length })}</p>
+              <p>{targets.length === 1 ? t('translate.translating_msg_one') : t('translate.translating_msg', { count: targets.length })}</p>
             </div>
           )}
 
@@ -240,7 +253,7 @@ export default function TranslatePage() {
                   <div>
                     <strong>{t('translate.source')}:</strong>{' '}
                     <span style={{ color: 'var(--text-muted)' }}>
-                      {result.source_language || t('translate.source_auto_detected')} · {t('translate.outputs', { count: result.translations?.length || 0 })}
+                      {result.source_language || t('translate.source_auto_detected')} · {(result.translations?.length || 0) === 1 ? t('translate.outputs_one') : t('translate.outputs', { count: result.translations?.length || 0 })}
                     </span>
                   </div>
                   {result.cost?.usdCents != null && (

@@ -150,7 +150,9 @@ export const auth = {
   register: (data) => request('/auth/register', { method: 'POST', body: data }),
   setupStatus: () => request('/auth/setup-status', { cache: 'no-store' }),
   logout: () => request('/auth/logout', { method: 'POST' }),
-  me: () => request('/auth/me', { timeoutMs: 20000 }),
+  // AuthContext passes a shorter timeout so a cold-starting server is
+  // retried with backoff instead of blocking on one long request.
+  me: (timeoutMs = 20000) => request('/auth/me', { timeoutMs }),
 };
 
 export const api = {

@@ -35,6 +35,7 @@
     "url": "https://github.com/Praveen-kumar625/CreatorX/issues"
   },
   "type": "commonjs",
+  "engines": { "node": ">=20" },
   "dependencies": {
     "@google-analytics/data": "^5.2.1",
     "@opentelemetry/api": "^1.10.0",

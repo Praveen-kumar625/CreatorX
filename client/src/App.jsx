@@ -94,7 +94,7 @@ function useNavItems(user) {
 }
 
 function AppContent() {
-  const { user, loading, logout } = useAuth();
+  const { user, loading, logout, retryAttempt = 1, authError = null, retrySession, dismissSessionCheck } = useAuth();
   const [showUserMenu, setShowUserMenu] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [hasUnreadChangelog, setHasUnreadChangelog] = useState(false);
@@ -134,12 +134,39 @@ function AppContent() {
   }, [mobileNavOpen]);
 
   if (loading) {
+    // A slow or unreachable server is not a logged-out session: say what is
+    // happening, keep retrying through a cold start, and always leave a
+    // way through to sign-in instead of an endless loading screen.
     return (
       <div className="auth-page">
         <div className="auth-container">
           <div className="auth-header">
             <div className="auth-logo"><BrandMark size="lg" /><h1>CreatorX</h1></div>
-            <p className="auth-subtitle" role="status" aria-live="polite" style={{ marginTop: '24px' }}>{t('common.loading')}</p>
+            {authError ? (
+              <>
+                <p className="auth-subtitle" role="alert" style={{ marginTop: '24px' }}>{t('auth.session_unreachable_title')}</p>
+                <p style={{ color: 'var(--text-muted)', fontSize: 14, lineHeight: 1.6, maxWidth: 420, margin: '8px auto 0' }}>
+                  {t('auth.session_unreachable_body')}
+                </p>
+                <div style={{ display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap', marginTop: 20 }}>
+                  <button type="button" className="btn btn-primary" onClick={() => retrySession?.()}>{t('common.retry')}</button>
+                  <button type="button" className="btn btn-secondary" onClick={() => dismissSessionCheck?.()}>{t('auth.continue_to_sign_in')}</button>
+                </div>
+              </>
+            ) : (
+              <>
+                <p className="auth-subtitle" role="status" aria-live="polite" style={{ marginTop: '24px' }}>
+                  {retryAttempt > 1
+                    ? t('auth.retrying_session', { attempt: retryAttempt })
+                    : t('auth.checking_session')}
+                </p>
+                {retryAttempt > 1 && (
+                  <div style={{ marginTop: 16 }}>
+                    <button type="button" className="btn btn-secondary" onClick={() => dismissSessionCheck?.()}>{t('auth.continue_to_sign_in')}</button>
+                  </div>
+                )}
+              </>
+            )}
             <AuthorCredit variant="loading" label="Opening the ledger of" />
             <div className="author-loading-sequence" aria-hidden="true"><span /><span /><span /><span /></div>
           </div>

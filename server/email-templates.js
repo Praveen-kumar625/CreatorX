@@ -79,7 +79,7 @@ Best,
 
   'outreach-affiliate-zh': {
     id: 'outreach-affiliate-zh',
-    name: ' ()',
+    name: 'Affiliate Outreach (Chinese)',
     language: 'zh',
     cooperation_type: 'affiliate',
     subject: '{{product_name}} x {{kol_name}} ',

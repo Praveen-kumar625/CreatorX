@@ -24,7 +24,7 @@ export default function InviteCodesPage() {
   const [form, setForm] = useState({
     workspaceId: '',
     role: 'editor',
-    maxUses: 5,
+    maxUses: 1,
     expiresInDays: 30,
     note: '',
   });
@@ -56,6 +56,12 @@ export default function InviteCodesPage() {
   async function handleCreate(e) {
     e.preventDefault();
     if (!form.workspaceId) { toast.error(t('invite_codes.error_select_workspace')); return; }
+    if (form.role === 'admin') {
+      const ok = await confirm('This code grants workspace Admin to anyone who redeems it. Create it only for a person you fully trust.', {
+        title: 'Create an Admin invite code?', danger: true, confirmText: 'Create Admin code',
+      });
+      if (!ok) return;
+    }
     setCreating(true);
     try {
       const created = await api.createInviteCode({
@@ -231,6 +237,11 @@ export default function InviteCodesPage() {
               <option value="viewer">{t('roles.viewer')}</option>
               <option value="admin">{t('roles.admin')}</option>
             </select>
+            {form.role === 'admin' && (
+              <span role="alert" style={{ fontSize: 12, color: 'var(--danger)' }}>
+                Admin code: anyone redeeming it becomes a workspace Admin. Share it privately, once.
+              </span>
+            )}
           </div>
           <div className="form-group" style={{ marginBottom: 0 }}>
             <label className="form-label" htmlFor="ic-maxuses">{t('invite_codes.field_max_uses')}</label>
