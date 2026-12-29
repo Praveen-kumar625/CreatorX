@@ -804,7 +804,7 @@ export default function ContentStudio() {
                           try {
                             await navigator.clipboard.writeText(r.text);
                             toast.success(t('studio.copied_platform', { platform: r.platform }));
-                          } catch { toast.error(t('studio.copy_failed')); }
+                          } catch { toast.error(t('common.copy_failed')); }
                         }}
                         aria-label={t('studio.copy_text')}
                         title={t('studio.copy_text')}

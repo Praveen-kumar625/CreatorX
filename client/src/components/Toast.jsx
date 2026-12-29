@@ -61,7 +61,7 @@ export function ToastProvider({ children }) {
       <div
         style={{
           position: 'fixed', bottom: '24px', right: '24px', zIndex: 9999,
-          display: 'flex', flexDirection: 'column-reverse', gap: '8px', maxWidth: '400px',
+          display: 'flex', flexDirection: 'column-reverse', gap: '8px', maxWidth: 'min(400px, calc(100vw - 32px))',
         }}>
         {/* Errors interrupt (assertive); everything else is polite. One
             mixed region announced failures as politely as successes. */}

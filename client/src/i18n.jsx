@@ -34,6 +34,7 @@ const MESSAGES = {
       reviews: 'Reviews',
       changelog: 'Changelog',
       roi: 'ROI',
+      intel: 'Influencer Intel',
       users: 'Users',
       invite_codes: 'Invite Codes',
       apify_runs: 'Apify Runs',

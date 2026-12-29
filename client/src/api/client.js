@@ -205,6 +205,8 @@ export const auth = {
 
 export const api = {
   llmStatus: () => request('/llm/status'),
+  predictIntel: (data) => request('/influencer-intel/predict', { method: 'POST', body: data }),
+  allocateIntel: (data) => request('/influencer-intel/allocate', { method: 'POST', body: data }),
   testLlm: () => request('/llm/test', { method: 'POST', body: {} }),
   // Campaigns
   getCampaigns: () => request('/campaigns'),

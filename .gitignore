@@ -61,3 +61,7 @@ temp/
 # Claude Code session state
 .claude/scheduled_tasks.lock
 .claude/*.lock
+
+# Influencer Intel training
+ml/.venv/
+ml/influencer_intel/.cache_rows.json

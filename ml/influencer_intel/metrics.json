@@ -1,0 +1,89 @@
+{
+  "dataset": "vargr/main_instagram (Hugging Face), sampled real public posts",
+  "sampled_posts": 40000,
+  "clean_posts": 13514,
+  "creators": 10860,
+  "date_range": [
+    "2012-03-22",
+    "2019-08-07"
+  ],
+  "split": {
+    "train": 8108,
+    "calibration": 2703,
+    "later_post_test": 2703,
+    "test_from": "2019-05-06"
+  },
+  "target": "log1p(likes + 5*comments)",
+  "models": {
+    "ridge": {
+      "model": "ridge",
+      "mae_log": 0.7369,
+      "rmse_log": 0.9859,
+      "spearman": 0.6654,
+      "median_abs_pct_error": 55.21
+    },
+    "gradient_boosting": {
+      "model": "gradient_boosting",
+      "mae_log": 0.6948,
+      "rmse_log": 0.9359,
+      "spearman": 0.7067,
+      "median_abs_pct_error": 51.91
+    },
+    "random_forest": {
+      "model": "random_forest",
+      "mae_log": 0.7113,
+      "rmse_log": 0.9582,
+      "spearman": 0.6937,
+      "median_abs_pct_error": 51.96
+    }
+  },
+  "baselines": [
+    {
+      "model": "creator_average_baseline",
+      "mae_log": 0.873,
+      "rmse_log": 1.2003,
+      "spearman": 0.4195,
+      "median_abs_pct_error": 60.41
+    },
+    {
+      "model": "prompt_only_proxy_baseline",
+      "mae_log": 1.1167,
+      "rmse_log": 1.3602,
+      "spearman": 0.3831,
+      "median_abs_pct_error": 70.92
+    }
+  ],
+  "conformal": {
+    "nominal": 0.9,
+    "qhat_log": 1.5187,
+    "test_coverage_90": 0.9057,
+    "test_coverage_80_interval": 0.8143
+  },
+  "plan_test_budget_inr": 100000,
+  "plan_model_ranked": {
+    "creators": 59,
+    "spent_inr": 100340,
+    "actual_engagement": 465484,
+    "method": "exact knapsack on predicted engagement"
+  },
+  "plan_most_followed": {
+    "creators": 44,
+    "spent_inr": 99596,
+    "actual_engagement": 474562
+  },
+  "categories": [
+    "diaries_&_daily_life",
+    "news_&_social_concern",
+    "food_&_dining",
+    "fashion_&_style",
+    "travel_&_adventure",
+    "sports",
+    "arts_&_culture",
+    "music",
+    "film_tv_&_video",
+    "celebrity_&_pop_culture",
+    "relationships",
+    "fitness_&_health"
+  ],
+  "global_mean_log_engagement": 5.254507382091925
+}

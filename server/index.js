@@ -92,6 +92,7 @@ const { safeFetchRaw, readBodyCapped } = require('./web/web-fetch');
 const { setOAuthBindingCookie, verifyOAuthBinding, clearOAuthBindingCookie } = require('./oauth-binding');
 const { parsePagination, clampLimit } = require('./pagination');
 const { classifySpaPath } = require('./spa-fallback');
+const influencerIntel = require('./ml/influencer-intel');
 
 // Shared job queue for background work (scraping, enrichment, etc)
 // Pick the queue backend at boot. With REDIS_URL set, BullMQ takes over —
@@ -2863,6 +2864,22 @@ app.post(`${BASE_PATH}/api/scheduler/tick`, authMiddleware, rbac.requirePermissi
 });
 
 // ==================== Agent Runtime API (Phase A Week 2) ====================
+
+// Influencer Intel (EnCode Spend It Right): team-trained gradient-boosting
+// model predicts weighted engagement with a conformal 90% interval, and
+// allocates a rupee budget by predicted engagement per rupee. The plan
+// changes when predictions change; no LLM prompting drives the numbers.
+app.post(`${BASE_PATH}/api/influencer-intel/predict`, rbac.requirePermission('data.read'), (req, res) => {
+  try { res.json(influencerIntel.predictEngagement(req.body || {})); }
+  catch (e) { res.status(500).json({ error: safeError(e) }); }
+});
+app.post(`${BASE_PATH}/api/influencer-intel/allocate`, rbac.requirePermission('data.read'), (req, res) => {
+  try {
+    const creators = Array.isArray(req.body?.creators) ? req.body.creators.slice(0, 500) : [];
+    const budgetInr = Math.max(0, Number(req.body?.budgetInr) || 0);
+    res.json(influencerIntel.allocateBudget(creators, budgetInr));
+  } catch (e) { res.status(500).json({ error: safeError(e) }); }
+});
 
 // List all registered agents
 app.get(`${BASE_PATH}/api/agents`, rbac.requirePermission('data.read'), (req, res) => {

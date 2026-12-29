@@ -49,6 +49,7 @@ const ReviewsPage = lazy(() => import('./pages/ReviewsPage'));
 const ChangelogPage = lazy(() => import('./pages/ChangelogPage'));
 const WorkspaceSettingsPage = lazy(() => import('./pages/WorkspaceSettingsPage'));
 const RoiDashboard = lazy(() => import('./pages/RoiDashboard'));
+const InfluencerIntelPage = lazy(() => import('./pages/InfluencerIntelPage'));
 
 function PageFallback() {
   const { t } = useI18n();
@@ -71,6 +72,7 @@ function useNavItems(user) {
     { path: '/pipeline', label: t('nav.pipeline'), icon: <Workflow aria-hidden="true" /> },
     { path: '/campaigns', label: t('nav.campaigns'), icon: <Layers3 aria-hidden="true" /> },
     { path: '/roi', label: t('nav.roi'), icon: <TrendingUp aria-hidden="true" /> },
+    { path: '/intel', label: t('nav.intel'), icon: <TrendingUp aria-hidden="true" /> },
     { path: '/contacts', label: t('nav.contacts'), icon: <Rocket aria-hidden="true" /> },
     { path: '/kol-database', label: t('nav.kol_database'), icon: <Users aria-hidden="true" /> },
     { path: '/marketplace', label: t('nav.marketplace'), icon: <Store aria-hidden="true" /> },
@@ -381,6 +383,7 @@ function AppContent() {
                 <Route path="/campaigns" element={<CampaignList />} />
                 <Route path="/campaigns/:id" element={<CampaignDetail />} />
                 <Route path="/roi" element={<Suspense fallback={<PageFallback />}><RoiDashboard /></Suspense>} />
+                <Route path="/intel" element={<Suspense fallback={<PageFallback />}><InfluencerIntelPage /></Suspense>} />
                 <Route path="/contacts" element={<ContactModule />} />
                 <Route path="/kol-database" element={<KolDatabase />} />
                 <Route path="/marketplace" element={<MarketplacePage />} />
