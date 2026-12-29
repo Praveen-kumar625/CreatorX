@@ -352,7 +352,7 @@ export default function MarketplacePage() {
                   >
                     {addingId === c.id ? t('marketplace.adding') : t('marketplace.add_btn')}
                   </button>
-                  {c.profile_url && (
+                  {c.profile_url && !c.is_sample && (
                     <a
                       className="btn btn-secondary btn-sm"
                       href={c.profile_url}

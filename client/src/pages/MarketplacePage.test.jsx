@@ -138,6 +138,7 @@ describe('MarketplacePage', () => {
     const addButtons = screen.getAllByRole('button', { name: /add to campaign/i });
     expect(addButtons).toHaveLength(2);
     expect(addButtons[0]).toBeDisabled();
+    expect(screen.getAllByRole('link', { name: /view public profile/i })).toHaveLength(1);
     expect(addButtons[1]).toBeEnabled();
   });
 

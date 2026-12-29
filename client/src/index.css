@@ -483,7 +483,9 @@ tr:last-child td { border-bottom: none; }
   background: rgba(0, 0, 0, 0.5);
   z-index: 90;
 }
-.sidebar-backdrop.visible { display: block; }
+@media (max-width: 600px) {
+  .sidebar-backdrop.visible { display: block; }
+}
 
 @media (max-width: 768px) {
   .sidebar { width: 64px; }

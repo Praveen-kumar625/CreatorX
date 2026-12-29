@@ -35,7 +35,9 @@
     "url": "https://github.com/Praveen-kumar625/CreatorX/issues"
   },
   "type": "commonjs",
-  "engines": { "node": ">=20" },
+  "engines": {
+    "node": ">=20"
+  },
   "dependencies": {
     "@google-analytics/data": "^5.2.1",
     "@opentelemetry/api": "^1.10.0",
@@ -46,13 +48,13 @@
     "@sentry/node": "^11.29.0",
     "bcryptjs": "^3.0.3",
     "better-sqlite3": "^12.8.0",
-    "bullmq": "^5.76.2",
+    "bullmq": "^6.9.6",
     "compression": "^1.8.1",
     "cors": "^2.8.6",
     "dotenv": "^17.4.0",
     "express": "^5.2.1",
     "ioredis": "^5.10.1",
-    "nodemailer": "^8.0.4",
+    "nodemailer": "^11.4.1",
     "pg": "^8.13.0",
     "resend": "^6.10.0",
     "stripe": "^22.0.2",
