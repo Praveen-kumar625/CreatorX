@@ -2544,6 +2544,7 @@ app.delete(`${BASE_PATH}/api/users/:id`, authMiddleware, rbac.requirePermission(
       return res.status(400).json({ error: 'Cannot delete your own account' });
     }
     await exec('DELETE FROM sessions WHERE user_id=?', [req.params.id]);
+    await exec('DELETE FROM workspaces WHERE owner_user_id=?', [req.params.id]);
     await exec('DELETE FROM users WHERE id=?', [req.params.id]);
     res.json({ success: true });
   } catch (e) {
