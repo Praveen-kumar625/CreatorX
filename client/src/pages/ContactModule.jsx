@@ -10,6 +10,7 @@ import TemplateManagerDrawer from '../components/TemplateManagerDrawer';
 import ErrorCard from '../components/ErrorCard';
 import Modal from '../components/Modal';
 import FormField from '../components/FormField';
+import { Bot, LoaderCircle, MessageSquare } from 'lucide-react';
 
 export default function ContactModule() {
   const { t } = useI18n();
@@ -204,7 +205,7 @@ export default function ContactModule() {
             📝 {t('contacts.manage_templates')}
           </button>
           <button className="btn btn-primary" onClick={handleBatchGenerate} disabled={generating}>
-            {generating ? `⏳ ${t('contacts.generating')}` : `🤖 ${t('contacts.auto_generate')}`}
+            {generating ? <><LoaderCircle className="icon-inline loading-pulse" aria-hidden="true" /> {t('contacts.generating')}</> : <><Bot className="icon-inline" aria-hidden="true" /> {t('contacts.auto_generate')}</>}
           </button>
           <button
             className="btn btn-success"
@@ -220,7 +221,7 @@ export default function ContactModule() {
       <div className="stats-grid">
         <div className="stat-card"><div className="stat-icon orange">📧</div><div><div className="stat-value">{pipelineStats.drafts}</div><div className="stat-label">{t('contacts.stat_drafts')}</div></div></div>
         <div className="stat-card"><div className="stat-icon blue">📤</div><div><div className="stat-value">{pipelineStats.sent}</div><div className="stat-label">{t('contacts.stat_sent')}</div></div></div>
-        <div className="stat-card"><div className="stat-icon purple">💬</div><div><div className="stat-value">{pipelineStats.replied}</div><div className="stat-label">{t('contacts.stat_replied')}</div></div></div>
+        <div className="stat-card"><div className="stat-icon purple"><MessageSquare aria-hidden="true" /></div><div><div className="stat-value">{pipelineStats.replied}</div><div className="stat-label">{t('contacts.stat_replied')}</div></div></div>
         <div className="stat-card"><div className="stat-icon red">⚠️</div><div><div className="stat-value">{pipelineStats.failed}</div><div className="stat-label">{t('contacts.stat_failed')}</div></div></div>
         <div className="stat-card"><div className="stat-icon green">📝</div><div><div className="stat-value">{pipelineStats.contracted}</div><div className="stat-label">{t('contacts.stat_contracted')}</div></div></div>
         <div className="stat-card"><div className="stat-icon blue">🎬</div><div><div className="stat-value">{pipelineStats.contentDone}</div><div className="stat-label">{t('contacts.stat_content_done')}</div></div></div>
@@ -324,7 +325,7 @@ export default function ContactModule() {
                   )}
                   {contact.reply_at && (
                     <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                      💬 {t('contacts.last_reply_at', { when: new Date(contact.reply_at).toLocaleString() })}
+                      <MessageSquare className="icon-inline" aria-hidden="true" /> {t('contacts.last_reply_at', { when: new Date(contact.reply_at).toLocaleString() })}
                     </span>
                   )}
                   {contact.send_error && contact.status === 'failed' && (
@@ -388,7 +389,7 @@ export default function ContactModule() {
                     <button className="btn btn-sm btn-secondary" onClick={async () => {
                       const reply = await promptDialog(t('contacts.prompt_reply'), { title: t('contacts.prompt_reply_title'), placeholder: t('contacts.prompt_reply_placeholder') });
                       if (reply) { await api.recordReply(contact.id, reply); toast.success(t('contacts.reply_recorded')); loadContacts(); }
-                    }}>💬 {t('contacts.btn_record_reply')}</button>
+                    }}><MessageSquare className="icon-inline" aria-hidden="true" /> {t('contacts.btn_record_reply')}</button>
                   )}
                   {contact.content_status === 'not_started' && contact.contract_status === 'signed' && (
                     <button className="btn btn-sm btn-secondary" onClick={async () => {

@@ -5,6 +5,7 @@ import { useAuth } from '../AuthContext';
 import { useToast } from '../components/Toast';
 import { useConfirm } from '../components/ConfirmDialog';
 import { useI18n, enumLabel } from '../i18n';
+import { Users } from 'lucide-react';
 
 export default function UsersPage() {
   const { t } = useI18n();
@@ -140,7 +141,7 @@ export default function UsersPage() {
 
       <div className="stats-grid">
         <div className="stat-card">
-          <div className="stat-icon purple">👥</div>
+          <div className="stat-icon purple"><Users aria-hidden="true" /></div>
           <div><div className="stat-value">{users.length}</div><div className="stat-label">{t('users.stat_total_users')}</div></div>
         </div>
         <div className="stat-card">

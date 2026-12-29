@@ -8,6 +8,7 @@ import { useI18n } from '../i18n';
 import Modal from '../components/Modal';
 import FormField from '../components/FormField';
 import ErrorCard from '../components/ErrorCard';
+import { Bot, LoaderCircle, Users } from 'lucide-react';
 
 export default function KolDatabase() {
   const { t } = useI18n();
@@ -146,7 +147,7 @@ export default function KolDatabase() {
 
       <div className="stats-grid">
         <div className="stat-card">
-          <div className="stat-icon purple">👥</div>
+          <div className="stat-icon purple"><Users aria-hidden="true" /></div>
           <div><div className="stat-value">{kols.length}</div><div className="stat-label">{t('kol_db.stat_total')}</div></div>
         </div>
         <div className="stat-card">
@@ -403,7 +404,7 @@ function AddKolModal({ onClose, onAdded }) {
                 />
               </FormField>
               <button type="submit" className="btn btn-primary" disabled={submitting || !url.trim()}>
-                {submitting ? `⏳ ${t('kol_db.processing')}` : `🤖 ${t('kol_db.single_submit')}`}
+                {submitting ? <><LoaderCircle className="icon-inline loading-pulse" aria-hidden="true" /> {t('kol_db.processing')}</> : <><Bot className="icon-inline" aria-hidden="true" /> {t('kol_db.single_submit')}</>}
               </button>
             </form>
           ) : (
@@ -419,7 +420,7 @@ function AddKolModal({ onClose, onAdded }) {
                 />
               </FormField>
               <button type="submit" className="btn btn-primary" disabled={submitting || !batchUrls.trim()}>
-                {submitting ? `⏳ ${t('kol_db.processing')}` : `🤖 ${t('kol_db.batch_submit', { count: batchCount })}`}
+                {submitting ? <><LoaderCircle className="icon-inline loading-pulse" aria-hidden="true" /> {t('kol_db.processing')}</> : <><Bot className="icon-inline" aria-hidden="true" /> {t('kol_db.batch_submit', { count: batchCount })}</>}
               </button>
             </form>
           )}

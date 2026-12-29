@@ -3,6 +3,7 @@ import React, { useEffect, useState } from 'react';
 import { useAuth } from '../AuthContext';
 import { useI18n } from '../i18n';
 import PasswordInput from '../components/PasswordInput';
+import BrandMark from '../components/BrandMark';
 
 // Invite-acceptance page reached via /#/accept-invite?token=... shared by an
 // admin. We:
@@ -98,7 +99,7 @@ export default function AcceptInvitePage() {
       <div className="auth-page">
         <div className="auth-container">
           <div className="auth-header">
-            <div className="auth-logo"><span className="auth-logo-icon">🎯</span><h1>CreatorX</h1></div>
+            <div className="auth-logo"><BrandMark size="lg" /><h1>CreatorX</h1></div>
           </div>
           <div className="auth-card">
             <div className="auth-error">
@@ -116,7 +117,7 @@ export default function AcceptInvitePage() {
     <div className="auth-page">
       <div className="auth-container">
         <div className="auth-header">
-          <div className="auth-logo"><span className="auth-logo-icon">🎯</span><h1>CreatorX</h1></div>
+          <div className="auth-logo"><BrandMark size="lg" /><h1>CreatorX</h1></div>
           <p className="auth-subtitle">{t('auth.accept_invite_title', { workspace: invite?.workspace_name || '—' })}</p>
         </div>
         <div className="auth-card">

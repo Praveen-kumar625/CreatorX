@@ -4,6 +4,7 @@ import { useAuth } from '../AuthContext';
 import { useI18n } from '../i18n';
 import PasswordInput from '../components/PasswordInput';
 import FormField from '../components/FormField';
+import BrandMark from '../components/BrandMark';
 
 // Login-only page. Account creation is invite-only — admins send invitation
 // links handled by AcceptInvitePage (/accept-invite?token=...).
@@ -59,7 +60,7 @@ export default function AuthPage() {
       <div className="auth-container">
         <div className="auth-header">
           <div className="auth-logo">
-            <span className="auth-logo-icon">🎯</span>
+            <BrandMark size="lg" />
             <h1>CreatorX</h1>
           </div>
           <p className="auth-subtitle">{t('auth.subtitle')}</p>

@@ -7,6 +7,7 @@ import { useI18n } from '../i18n';
 import Modal from '../components/Modal';
 import FormField from '../components/FormField';
 import ErrorCard from '../components/ErrorCard';
+import { BarChart3, Target } from 'lucide-react';
 
 // Swatches come from the `.platform-dot.<id>` rules in index.css — no colour
 // literals here (design.md §0).
@@ -101,9 +102,9 @@ export default function CampaignList() {
                 ))}
               </div>
               <div style={{ display: 'flex', gap: '16px', fontSize: '13px', color: 'var(--text-secondary)', flexWrap: 'wrap' }}>
-                <span>📊 {t('campaigns.kols_total', { count: c.kol_total || 0 })}</span>
+                <span><BarChart3 className="icon-inline" aria-hidden="true" /> {t('campaigns.kols_total', { count: c.kol_total || 0 })}</span>
                 <span>✅ {t('campaigns.kols_approved', { count: c.kol_approved || 0 })}</span>
-                <span>🎯 {t('campaigns.daily_target_hint', { count: c.daily_target })}</span>
+                <span><Target className="icon-inline" aria-hidden="true" /> {t('campaigns.daily_target_hint', { count: c.daily_target })}</span>
                 {c.budget > 0 && <span>💰 ${Number(c.budget).toLocaleString()}</span>}
               </div>
             </div>

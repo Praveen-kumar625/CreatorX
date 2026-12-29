@@ -4,6 +4,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { api } from '../api/client';
 import { useToast } from '../components/Toast';
 import { useI18n } from '../i18n';
+import { BarChart3, Bot, LoaderCircle } from 'lucide-react';
 
 function ScoreBadge({ score }) {
   const color = score >= 80 ? 'var(--success)' : score >= 60 ? 'var(--warning)' : 'var(--danger)';
@@ -126,7 +127,7 @@ export default function CampaignDetail() {
             📤 {t('campaigns.export_csv')}
           </button>
           <button className="btn btn-primary" onClick={handleCollect} disabled={collecting}>
-            {collecting ? `⏳ ${t('campaigns.ai_collecting')}` : `🤖 ${t('campaigns.ai_collect')}`}
+            {collecting ? <><LoaderCircle className="icon-inline loading-pulse" aria-hidden="true" /> {t('campaigns.ai_collecting')}</> : <><Bot className="icon-inline" aria-hidden="true" /> {t('campaigns.ai_collect')}</>}
           </button>
           <button className="btn btn-success" onClick={() => navigate('/contacts')}>
             📧 {t('campaigns.go_to_contact')}
@@ -136,11 +137,11 @@ export default function CampaignDetail() {
 
       <div className="stats-grid">
         <div className="stat-card">
-          <div className="stat-icon purple">📊</div>
+          <div className="stat-icon purple"><BarChart3 aria-hidden="true" /></div>
           <div><div className="stat-value">{stats.total}</div><div className="stat-label">{t('campaigns.stat_total')}</div></div>
         </div>
         <div className="stat-card">
-          <div className="stat-icon blue">🤖</div>
+          <div className="stat-icon blue"><Bot aria-hidden="true" /></div>
           <div><div className="stat-value">{stats.avgScore}</div><div className="stat-label">{t('campaigns.stat_avg_score')}</div></div>
         </div>
         <div className="stat-card">

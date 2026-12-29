@@ -10,39 +10,41 @@ import { WorkspaceProvider } from './WorkspaceContext';
 import LanguageSwitcher from './components/LanguageSwitcher';
 import WorkspaceSwitcher from './components/WorkspaceSwitcher';
 import AuthPage from './pages/AuthPage';
-import CampaignList from './pages/CampaignList';
-import CampaignDetail from './pages/CampaignDetail';
-import ContactModule from './pages/ContactModule';
-import KolDatabase from './pages/KolDatabase';
-import MarketplacePage from './pages/MarketplacePage';
-import PipelinePage from './pages/PipelinePage';
-import UsersPage from './pages/UsersPage';
-import AgentsPage from './pages/AgentsPage';
-import ContentStudio from './pages/ContentStudio';
-import ConductorPage from './pages/ConductorPage';
-import ConnectionsPage from './pages/ConnectionsPage';
-import CalendarPage from './pages/CalendarPage';
-import AnalyticsPage from './pages/AnalyticsPage';
-import CommunityInboxPage from './pages/CommunityInboxPage';
-import AdsPage from './pages/AdsPage';
-import TranslatePage from './pages/TranslatePage';
 import LandingPage from './pages/LandingPage';
 import AcceptInvitePage from './pages/AcceptInvitePage';
 import SignupWithCodePage from './pages/SignupWithCodePage';
 import ForgotPasswordPage from './pages/ForgotPasswordPage';
 import ResetPasswordPage from './pages/ResetPasswordPage';
-import InviteCodesPage from './pages/InviteCodesPage';
-import ApifyRunsPage from './pages/ApifyRunsPage';
-import DiscoveryPage from './pages/DiscoveryPage';
-import ReviewsPage from './pages/ReviewsPage';
-import ChangelogPage from './pages/ChangelogPage';
-import WorkspaceSettingsPage from './pages/WorkspaceSettingsPage';
 import NotFoundPage from './components/NotFoundPage';
 import ErrorBoundary from './components/ErrorBoundary';
 import CommandPalette from './components/CommandPalette';
 import OnboardingTour from './components/OnboardingTour';
+import BrandMark from './components/BrandMark';
+import { Activity, BarChart3, CalendarDays, ChevronDown, FileText, Globe2, Inbox, KeyRound, Layers3, Link2, Megaphone, Menu, PenTool, RefreshCw, Rocket, Search, Settings2, ShieldCheck, Star, Store, TrendingUp, UserRound, Users, Workflow, LogOut, CircleHelp } from 'lucide-react';
 
-// Lazy-load heavy pages
+// Route-level code splitting: public/auth stay eager; product screens load on demand.
+const CampaignList = lazy(() => import('./pages/CampaignList'));
+const CampaignDetail = lazy(() => import('./pages/CampaignDetail'));
+const ContactModule = lazy(() => import('./pages/ContactModule'));
+const KolDatabase = lazy(() => import('./pages/KolDatabase'));
+const MarketplacePage = lazy(() => import('./pages/MarketplacePage'));
+const PipelinePage = lazy(() => import('./pages/PipelinePage'));
+const UsersPage = lazy(() => import('./pages/UsersPage'));
+const AgentsPage = lazy(() => import('./pages/AgentsPage'));
+const ContentStudio = lazy(() => import('./pages/ContentStudio'));
+const ConductorPage = lazy(() => import('./pages/ConductorPage'));
+const ConnectionsPage = lazy(() => import('./pages/ConnectionsPage'));
+const CalendarPage = lazy(() => import('./pages/CalendarPage'));
+const AnalyticsPage = lazy(() => import('./pages/AnalyticsPage'));
+const CommunityInboxPage = lazy(() => import('./pages/CommunityInboxPage'));
+const AdsPage = lazy(() => import('./pages/AdsPage'));
+const TranslatePage = lazy(() => import('./pages/TranslatePage'));
+const InviteCodesPage = lazy(() => import('./pages/InviteCodesPage'));
+const ApifyRunsPage = lazy(() => import('./pages/ApifyRunsPage'));
+const DiscoveryPage = lazy(() => import('./pages/DiscoveryPage'));
+const ReviewsPage = lazy(() => import('./pages/ReviewsPage'));
+const ChangelogPage = lazy(() => import('./pages/ChangelogPage'));
+const WorkspaceSettingsPage = lazy(() => import('./pages/WorkspaceSettingsPage'));
 const RoiDashboard = lazy(() => import('./pages/RoiDashboard'));
 
 function PageFallback() {
@@ -54,35 +56,35 @@ function useNavItems(user) {
   const { t } = useI18n();
   const isAdmin = user?.role === 'admin';
   const items = [
-    { path: '/conductor', label: t('nav.conductor'), icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10" /><path d="M12 6v6l4 2" /></svg> },
-    { path: '/studio', label: t('nav.studio'), icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 19l7-7 3 3-7 7-3-3z" /><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z" /><path d="M2 2l7.586 7.586" /><circle cx="11" cy="11" r="2" /></svg> },
-    { path: '/calendar', label: t('nav.calendar'), icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2" /><line x1="16" y1="2" x2="16" y2="6" /><line x1="8" y1="2" x2="8" y2="6" /><line x1="3" y1="10" x2="21" y2="10" /></svg> },
-    { path: '/connections', label: t('nav.connections'), icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" /><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" /></svg> },
-    { path: '/analytics', label: t('nav.analytics'), icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M3 3v18h18" /><path d="M18 17V9" /><path d="M13 17V5" /><path d="M8 17v-3" /></svg> },
-    { path: '/inbox', label: t('nav.community'), icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" /></svg> },
-    { path: '/ads', label: t('nav.ads'), icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M3 11l18-5v13L3 14v-3z" /><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6" /></svg> },
-    { path: '/translate', label: t('nav.translate'), icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M5 8h10" /><path d="M9 4v4" /><path d="M7 12c0 4 3 7 7 7" /><path d="M17 20l4-9 4 9" /><path d="M18 17h6" /></svg> },
-    { path: '/agents', label: t('nav.agents'), icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" /></svg> },
-    { path: '/pipeline', label: t('nav.pipeline'), icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" /></svg> },
-    { path: '/campaigns', label: t('nav.campaigns'), icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5" /></svg> },
-    { path: '/roi', label: t('nav.roi'), icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M3 3v18h18" /><path d="M7 14l4-4 4 4 5-5" /></svg> },
-    { path: '/contacts', label: t('nav.contacts'), icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z" /><polyline points="22,6 12,13 2,6" /></svg> },
-    { path: '/kol-database', label: t('nav.kol_database'), icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M23 21v-2a4 4 0 0 0-3-3.87" /><path d="M16 3.13a4 4 0 0 1 0 7.75" /></svg> },
-    { path: '/marketplace', label: t('nav.marketplace'), icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M3 9l1.5-5h15L21 9" /><path d="M3 9h18v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9z" /><path d="M9 13h6" /></svg> },
-    { path: '/discovery', label: t('nav.discovery'), icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="8" /><path d="M21 21l-4.35-4.35" /></svg> },
-    { path: '/reviews', label: t('nav.reviews'), icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" /></svg> },
-    { path: '/users', label: t('nav.users'), icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="8" r="4" /><path d="M20 21v-2a7 7 0 0 0-14 0v2" /></svg> },
+    { path: '/conductor', label: t('nav.conductor'), icon: <Activity aria-hidden="true" /> },
+    { path: '/studio', label: t('nav.studio'), icon: <PenTool aria-hidden="true" /> },
+    { path: '/calendar', label: t('nav.calendar'), icon: <CalendarDays aria-hidden="true" /> },
+    { path: '/connections', label: t('nav.connections'), icon: <Link2 aria-hidden="true" /> },
+    { path: '/analytics', label: t('nav.analytics'), icon: <BarChart3 aria-hidden="true" /> },
+    { path: '/inbox', label: t('nav.community'), icon: <Inbox aria-hidden="true" /> },
+    { path: '/ads', label: t('nav.ads'), icon: <Megaphone aria-hidden="true" /> },
+    { path: '/translate', label: t('nav.translate'), icon: <Globe2 aria-hidden="true" /> },
+    { path: '/agents', label: t('nav.agents'), icon: <Settings2 aria-hidden="true" /> },
+    { path: '/pipeline', label: t('nav.pipeline'), icon: <Workflow aria-hidden="true" /> },
+    { path: '/campaigns', label: t('nav.campaigns'), icon: <Layers3 aria-hidden="true" /> },
+    { path: '/roi', label: t('nav.roi'), icon: <TrendingUp aria-hidden="true" /> },
+    { path: '/contacts', label: t('nav.contacts'), icon: <Rocket aria-hidden="true" /> },
+    { path: '/kol-database', label: t('nav.kol_database'), icon: <Users aria-hidden="true" /> },
+    { path: '/marketplace', label: t('nav.marketplace'), icon: <Store aria-hidden="true" /> },
+    { path: '/discovery', label: t('nav.discovery'), icon: <Search aria-hidden="true" /> },
+    { path: '/reviews', label: t('nav.reviews'), icon: <Star aria-hidden="true" /> },
+    { path: '/users', label: t('nav.users'), icon: <UserRound aria-hidden="true" /> },
   ];
   if (isAdmin) {
     items.push({
       path: '/invite-codes',
       label: t('nav.invite_codes'),
-      icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4" /></svg>,
+      icon: <KeyRound aria-hidden="true" />,
     });
     items.push({
       path: '/apify-runs',
       label: t('nav.apify_runs'),
-      icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M3 3v5h5" /><path d="M21 12a9 9 0 0 0-15.7-6.3L3 8" /><path d="M21 21v-5h-5" /><path d="M3 12a9 9 0 0 0 15.7 6.3L21 16" /></svg>,
+      icon: <RefreshCw aria-hidden="true" />,
     });
   }
   return items;
@@ -133,8 +135,8 @@ function AppContent() {
       <div className="auth-page">
         <div className="auth-container">
           <div className="auth-header">
-            <div className="auth-logo"><span className="auth-logo-icon">🎯</span><h1>CreatorX</h1></div>
-            <p className="auth-subtitle" style={{ marginTop: '24px' }}>{t('common.loading')}</p>
+            <div className="auth-logo"><BrandMark size="lg" /><h1>CreatorX</h1></div>
+            <p className="auth-subtitle" role="status" aria-live="polite" style={{ marginTop: '24px' }}>{t('common.loading')}</p>
           </div>
         </div>
       </div>
@@ -203,21 +205,22 @@ function AppContent() {
     <CampaignProvider>
       <CommandPalette />
       <OnboardingTour />
+      <a className="skip-link" href="#main-content">{t('common.skip_to_content') || 'Skip to content'}</a>
       <div className="app-layout">
         <div
           className={`sidebar-backdrop ${mobileNavOpen ? 'visible' : ''}`}
           onClick={() => setMobileNavOpen(false)}
           aria-hidden="true"
         />
-        <aside id="creatorx-sidebar" className={`sidebar ${mobileNavOpen ? 'open' : ''}`}>
+        <aside aria-label="CreatorX" id="creatorx-sidebar" className={`sidebar ${mobileNavOpen ? 'open' : ''}`}>
           <div className="sidebar-header">
             <div className="sidebar-logo">
-              <span>🎯</span>
+              <BrandMark size="sm" />
               <h1>CreatorX</h1>
             </div>
           </div>
           <WorkspaceSwitcher />
-          <nav className="sidebar-nav">
+          <nav className="sidebar-nav" aria-label="Primary">
             {navItems.map(item => (
               <NavLink
                 key={item.path}
@@ -300,12 +303,13 @@ function AppContent() {
         </aside>
         <div className="main-wrapper">
           <GlobalHeader mobileNavOpen={mobileNavOpen} onToggleMobileNav={() => setMobileNavOpen(o => !o)} />
-          <main className="main-content" onClick={() => { if (showUserMenu) setShowUserMenu(false); if (mobileNavOpen) setMobileNavOpen(false); }}>
+          <main id="main-content" tabIndex={-1} className="main-content" onClick={() => { if (showUserMenu) setShowUserMenu(false); if (mobileNavOpen) setMobileNavOpen(false); }}>
             {/* Per-route boundary: a render crash inside one page is contained
                 to the content area, leaving the sidebar + header usable so the
                 user can navigate away. Keyed on the route so navigating after
                 a crash remounts a fresh (non-errored) boundary. */}
             <RouteBoundary>
+              <Suspense fallback={<PageFallback />}>
               <Routes>
                 <Route path="/" element={<HomeRedirect />} />
                 <Route path="/login" element={<Navigate to="/" replace />} />
@@ -339,6 +343,7 @@ function AppContent() {
                 <Route path="/workspace/settings" element={<WorkspaceSettingsPage />} />
                 <Route path="*" element={<NotFoundPage />} />
               </Routes>
+              </Suspense>
             </RouteBoundary>
           </main>
         </div>
@@ -387,7 +392,7 @@ function GlobalHeader({ onToggleMobileNav, mobileNavOpen }) {
   const { t } = useI18n();
 
   return (
-    <div className="global-header">
+    <header className="global-header">
       <div className="global-header-left">
         <button
           className="mobile-menu-btn"
@@ -397,11 +402,11 @@ function GlobalHeader({ onToggleMobileNav, mobileNavOpen }) {
           aria-label={t('nav.toggle_menu')}
           title={t('nav.toggle_menu')}
         >
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="3" y1="12" x2="21" y2="12" /><line x1="3" y1="6" x2="21" y2="6" /><line x1="3" y1="18" x2="21" y2="18" /></svg>
+          <Menu size={20} aria-hidden="true" />
         </button>
         <span className="global-header-label">{t('nav.campaigns')}:</span>
         <select
-          className="global-campaign-select"
+          className="global-campaign-select" aria-label={t('nav.campaigns')}
           value={selectedCampaignId}
           onChange={e => selectCampaign(e.target.value)}
         >
@@ -424,7 +429,7 @@ function GlobalHeader({ onToggleMobileNav, mobileNavOpen }) {
       <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
         <LanguageSwitcher />
       </div>
-    </div>
+    </header>
   );
 }
 

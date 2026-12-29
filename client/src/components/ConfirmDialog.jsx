@@ -2,6 +2,7 @@
 import React, { useState, useCallback, useRef, createContext, useContext } from 'react';
 import { useI18n } from '../i18n';
 import Modal from './Modal';
+import { X } from 'lucide-react';
 
 const ConfirmContext = createContext();
 
@@ -75,7 +76,7 @@ function ConfirmModal({ state, onClose }) {
     >
         <div className="modal-header">
           <h3 id="confirm-dialog-title">{state.title}</h3>
-          <button className="btn-icon" onClick={dismiss} aria-label={t('common.close')} title={t('common.close')}>✕</button>
+          <button className="btn-icon" onClick={dismiss} aria-label={t('common.close')} title={t('common.close')}><X size={18} aria-hidden="true" /></button>
         </div>
         <div className="modal-body">
           <p style={{ fontSize: '14px', lineHeight: '1.5', color: 'var(--text-secondary)' }}>{state.message}</p>

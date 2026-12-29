@@ -4,6 +4,7 @@ import { useI18n } from '../i18n';
 import { ymdLocal } from '../utils/datetime';
 import Modal from '../components/Modal';
 import ErrorCard from '../components/ErrorCard';
+import { CalendarDays } from 'lucide-react';
 
 const BASE = import.meta.env.VITE_API_BASE || '/api';
 
@@ -70,7 +71,7 @@ export default function CalendarPage() {
   return (
     <div style={{ padding: 'clamp(14px, 3vw, 24px)', maxWidth: 1200, margin: '0 auto', minWidth: 0 }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16, flexWrap: 'wrap', gap: 12 }}>
-        <h1 style={{ fontSize: 24, margin: 0 }}><span aria-hidden="true">📅</span> {t('calendar.title')}</h1>
+        <h1 style={{ fontSize: 24, margin: 0, display: 'flex', alignItems: 'center', gap: 10 }}><CalendarDays className="icon-inline" aria-hidden="true" /> {t('calendar.title')}</h1>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', minWidth: 0 }}>
           <button
             onClick={() => setCursor(new Date(monthStart.getFullYear(), monthStart.getMonth() - 1, 1))}

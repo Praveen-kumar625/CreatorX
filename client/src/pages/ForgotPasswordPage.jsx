@@ -1,6 +1,7 @@
 /* Author: Praveen Kumar Jayswal */
 import React, { useState } from 'react';
 import { useI18n } from '../i18n';
+import BrandMark from '../components/BrandMark';
 
 // Public page: enter email, request a reset link.
 // We never tell the user whether the email exists — the API returns 200
@@ -41,7 +42,7 @@ export default function ForgotPasswordPage() {
       <div className="auth-container">
         <div className="auth-header">
           <div className="auth-logo">
-            <span className="auth-logo-icon">🎯</span>
+            <BrandMark size="lg" />
             <h1>CreatorX</h1>
           </div>
           <p className="auth-subtitle">{t('forgot_password.subtitle')}</p>

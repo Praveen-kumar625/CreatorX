@@ -9,6 +9,7 @@ import { useI18n, enumLabel } from '../i18n';
 import ErrorCard from '../components/ErrorCard';
 import Modal from '../components/Modal';
 import FormField from '../components/FormField';
+import { CheckCircle2, Eye, Radio, RefreshCw, Rocket, Search, Send, PenLine } from 'lucide-react';
 
 // Fallback used when a workspace hasn't saved a preferred keyword list.
 // Moved from a hardcoded state default to a named constant so it's easy to
@@ -20,7 +21,7 @@ const STAGE_KEYS = ['scrape', 'write', 'review', 'send', 'monitor', 'done'];
 function StageProgress({ currentStage, t }) {
   const idx = STAGE_KEYS.indexOf(currentStage);
   const isError = currentStage === 'error';
-  const icons = { scrape: '🔍', write: '✍️', review: '👁️', send: '📤', monitor: '📡', done: '✅' };
+  const icons = { scrape: Search, write: PenLine, review: Eye, send: Send, monitor: Radio, done: CheckCircle2 };
   return (
     <div style={{ display: 'flex', gap: '4px', alignItems: 'center' }}>
       {STAGE_KEYS.map((key, i) => {
@@ -35,7 +36,7 @@ function StageProgress({ currentStage, t }) {
               fontSize: '12px', border: isActive ? '2px solid var(--accent)' : '1px solid var(--border)',
               opacity: isDone || isActive ? 1 : 0.4, transition: 'all 0.3s',
             }}>
-              {isDone ? '✓' : icons[key]}
+              {isDone ? <CheckCircle2 size={15} aria-hidden="true" /> : (() => { const StageIcon = icons[key]; return <StageIcon size={15} aria-hidden="true" />; })()}
             </div>
             {i < STAGE_KEYS.length - 1 && <div style={{ width: 20, height: 2, background: isDone ? 'var(--success)' : 'var(--border)' }} />}
           </div>
@@ -309,7 +310,7 @@ export default function PipelinePage() {
                 style={{ flex: '1 1 180px', minWidth: 0, minHeight: 44, padding: '10px 14px', borderRadius: '8px', border: '1px solid var(--border)', background: 'var(--bg-elevated)', color: 'var(--text-primary)', fontSize: '14px' }}
               />
               <button className="btn btn-primary" onClick={handleStartPipeline} disabled={submitting || !url.trim()}>
-                {submitting ? t('pipeline.working') : `🚀 ${t('pipeline.start')}`}
+                {submitting ? t('pipeline.working') : <><Rocket className="icon-inline" aria-hidden="true" /> {t('pipeline.start')}</>}
               </button>
             </div>
             <p style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '8px' }}>
@@ -327,7 +328,7 @@ export default function PipelinePage() {
           <div className="card">
             <div className="card-header">
               <h3>{t('pipeline.jobs_title')}</h3>
-              <button className="btn btn-secondary" onClick={loadJobs}>🔄 {t('pipeline.refresh')}</button>
+              <button className="btn btn-secondary" onClick={loadJobs}><RefreshCw className="icon-inline" aria-hidden="true" /> {t('pipeline.refresh')}</button>
             </div>
 
             {jobs.length === 0 ? (
@@ -473,7 +474,7 @@ export default function PipelinePage() {
                 <span aria-hidden="true">💾</span>
               </button>
               <button className="btn btn-primary" onClick={handleStartDiscovery} disabled={discovering}>
-                {discovering ? t('pipeline.working') : `🔍 ${t('pipeline.discovery_run')}`}
+                {discovering ? t('pipeline.working') : <><Search className="icon-inline" aria-hidden="true" /> {t('pipeline.discovery_run')}</>}
               </button>
             </div>
           </div>

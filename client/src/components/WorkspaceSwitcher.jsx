@@ -57,7 +57,7 @@ export default function WorkspaceSwitcher() {
           <div style={{ fontSize: 13, fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
             {currentWorkspace.name}
           </div>
-          <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+          <div style={{ fontSize: 11, color: '#c9d1a8' }}>
             {t(`roles.${currentWorkspace.role || 'member'}`)}
           </div>
         </div>
@@ -69,7 +69,7 @@ export default function WorkspaceSwitcher() {
       {showMenu && (
         <div style={{
           position: 'absolute', top: '100%', left: 8, right: 8, marginTop: 4,
-          background: 'var(--bg-secondary)', border: '1px solid var(--border)',
+          background: 'var(--bg-secondary)', border: '1.5px solid var(--ink)', color: 'var(--ink)',
           borderRadius: 8, padding: 4, zIndex: 120,
           boxShadow: '0 4px 20px rgba(0,0,0,0.3)',
           animation: 'fadeIn 0.12s ease',
@@ -89,7 +89,7 @@ export default function WorkspaceSwitcher() {
             >
               <div>
                 <div style={{ fontWeight: 500 }}>{w.name}</div>
-                <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{t(`roles.${w.role || 'member'}`)}</div>
+                <div style={{ fontSize: 11, color: '#c9d1a8' }}>{t(`roles.${w.role || 'member'}`)}</div>
               </div>
               {w.id === currentId && <span style={{ fontSize: 12 }}>✓</span>}
             </div>
