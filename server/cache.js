@@ -12,6 +12,7 @@
 
 function createCache({ defaultTtlMs = 5 * 60 * 1000, maxKeys = 1000 } = {}) {
   const store = new Map(); // key -> { value, expiresAt }
+  const inflight = new Map(); // key -> Promise (stampede guard)
   const stats = { hits: 0, misses: 0, sets: 0, evictions: 0, expired: 0 };
 
   function isExpired(entry) {
@@ -56,6 +57,7 @@ function createCache({ defaultTtlMs = 5 * 60 * 1000, maxKeys = 1000 } = {}) {
 
   function clear() {
     store.clear();
+    inflight.clear();
   }
 
   /**
@@ -65,9 +67,14 @@ function createCache({ defaultTtlMs = 5 * 60 * 1000, maxKeys = 1000 } = {}) {
   async function remember(key, producer, ttlMs) {
     const cached = get(key);
     if (cached !== undefined) return cached;
-    const value = await producer();
-    set(key, value, ttlMs);
-    return value;
+    if (inflight.has(key)) return inflight.get(key);
+    const promise = (async () => {
+      const value = await producer();
+      set(key, value, ttlMs);
+      return value;
+    })();
+    inflight.set(key, promise);
+    try { return await promise; } finally { inflight.delete(key); }
   }
 
   function getStats() {

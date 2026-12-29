@@ -31,7 +31,10 @@ function verifyResendSignature(req, secret = process.env.RESEND_WEBHOOK_SECRET |
   const signature = req.headers['resend-signature'] || req.headers['svix-signature'] || '';
   const timestamp = req.headers['svix-timestamp'] || '';
   const msgId = req.headers['svix-id'] || '';
-  if (!signature || !timestamp) return false;
+  if (!signature || !timestamp || !msgId) return false;
+  // Replay window: Svix timestamps are seconds; reject stale/future >5min.
+  const tsNum = Number(timestamp);
+  if (!Number.isFinite(tsNum) || Math.abs(Date.now() / 1000 - tsNum) > 300) return false;
 
   const rawBody = req.rawBody || Buffer.from(JSON.stringify(req.body));
   const toSign = `${msgId}.${timestamp}.${rawBody}`;
@@ -40,7 +43,11 @@ function verifyResendSignature(req, secret = process.env.RESEND_WEBHOOK_SECRET |
 
   // Signature header may contain multiple sigs: "v1,<base64>"
   const sigs = signature.split(' ').map(s => s.replace('v1,', ''));
-  return sigs.some(s => s === expectedSig);
+  const expectedBuf = Buffer.from(expectedSig);
+  return sigs.some(s => {
+    const buf = Buffer.from(s);
+    return buf.length === expectedBuf.length && crypto.timingSafeEqual(buf, expectedBuf);
+  });
 }
 
 /**

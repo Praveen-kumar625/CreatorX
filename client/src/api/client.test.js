@@ -49,3 +49,13 @@ describe('api workspace header', () => {
     expect(fetchMock.mock.calls[0][1].signal).toBeInstanceOf(AbortSignal);
   });
 });
+
+describe('api response handling', () => {
+  it('non-JSON success is an error, not silent {}', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: true, status: 200, headers: { get: () => null },
+      json: async () => { throw new SyntaxError('not json'); },
+    }));
+    await expect(api.listConductorPlans()).rejects.toMatchObject({ code: 'BAD_RESPONSE' });
+  });
+});

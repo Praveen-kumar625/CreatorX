@@ -76,10 +76,10 @@ async function request(path, options = {}) {
     const err = new Error('Could not reach the server. It may be waking up — please retry in a moment.');
     err.code = 'NETWORK';
     throw err;
-  } finally {
-    clearTimeout(timer);
-    callerSignal?.removeEventListener?.('abort', onCallerAbort);
   }
+  // Timer stays armed through body parsing below: a server that sends
+  // headers then stalls the body must still hit the timeout.
+  const finish = () => { clearTimeout(timer); callerSignal?.removeEventListener?.('abort', onCallerAbort); };
 
   if (res.status === 401) {
     // Token expired or invalid - clear and redirect
@@ -90,6 +90,7 @@ async function request(path, options = {}) {
     const err = new Error(data.error || 'Authentication required');
     err.statusCode = 401;
     err.code = 'UNAUTHORIZED';
+    finish();
     throw err;
   }
 
@@ -101,6 +102,7 @@ async function request(path, options = {}) {
     err.statusCode = 429;
     err.code = 'RATE_LIMITED';
     err.retryAfter = Number.isFinite(retryAfter) ? retryAfter : null;
+    finish();
     throw err;
   }
 
@@ -109,10 +111,25 @@ async function request(path, options = {}) {
     const err = new Error(payload.error || 'Request failed');
     err.statusCode = res.status;
     err.code = payload.code || null;
+    finish();
     throw err;
   }
-  if (res.status === 204) return {};
-  return res.json().catch(() => ({}));
+  if (res.status === 204) { finish(); return {}; }
+  try {
+    const data = await res.json();
+    finish();
+    return data;
+  } catch (e) {
+    finish();
+    if (timedOut) {
+      const err = new Error('Server is taking too long to respond. It may be waking up — please retry in a moment.');
+      err.code = 'TIMEOUT';
+      throw err;
+    }
+    const err = new Error('Server returned an unexpected response. Please retry.');
+    err.code = 'BAD_RESPONSE';
+    throw err;
+  }
 }
 
 // Translate a thrown error into the right toast. Callers pass their toast + t
@@ -179,7 +196,7 @@ function sanitizeApiMessage(msg) {
 export const auth = {
   login: (data) => request('/auth/login', { method: 'POST', body: data }),
   register: (data) => request('/auth/register', { method: 'POST', body: data }),
-  setupStatus: () => request('/auth/setup-status', { cache: 'no-store' }),
+  setupStatus: () => request('/auth/setup-status', { cache: 'no-store', timeoutMs: 8000 }),
   logout: () => request('/auth/logout', { method: 'POST' }),
   // AuthContext passes a shorter timeout so a cold-starting server is
   // retried with backoff instead of blocking on one long request.

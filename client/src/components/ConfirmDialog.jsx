@@ -15,7 +15,9 @@ export function ConfirmProvider({ children }) {
   const [state, setState] = useState(null);
 
   const stateRef = useRef(null);
+  const dialogSeq = useRef(0);
   const openDialog = (next) => {
+    next.id = ++dialogSeq.current;
     // A second dialog must not orphan the first caller's promise.
     if (stateRef.current) stateRef.current.resolve(stateRef.current.isPrompt ? null : false);
     stateRef.current = next;
@@ -59,7 +61,7 @@ export function ConfirmProvider({ children }) {
   return (
     <ConfirmContext.Provider value={{ confirm, prompt }}>
       {children}
-      {state && <ConfirmModal state={state} onClose={handleClose} />}
+      {state && <ConfirmModal key={state.id} state={state} onClose={handleClose} />}
     </ConfirmContext.Provider>
   );
 }

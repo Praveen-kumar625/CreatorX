@@ -198,6 +198,7 @@ const { Buffer } = require('buffer');
 const RESEND_WEBHOOK_PATHS = new Set([
   `${BASE_PATH}/api/webhooks/resend/inbound`,
   `${BASE_PATH}/api/webhooks/resend/events`,
+  `${BASE_PATH}/api/webhooks/apify`,
 ]);
 app.use((req, res, next) => {
   if (RESEND_WEBHOOK_PATHS.has(req.path)) {
@@ -312,6 +313,15 @@ const sendEmailWorkspaceLimiter = rateLimit({
   message: `Workspace email send rate limit reached (${EMAIL_SEND_WORKSPACE_RPM}/min). Batch operations will be rejected — try again shortly.`,
 });
 
+// Canonical origin for emailed links. Never trust the Host header in
+// production (reset/invite link poisoning); require configured origin.
+function canonicalOrigin(req) {
+  const configured = process.env.APP_BASE_URL || process.env.OAUTH_CALLBACK_BASE;
+  if (configured) return configured.replace(/\/$/, '');
+  if (process.env.NODE_ENV === 'production') return null;
+  return `https://${req.headers.host}`;
+}
+
 // ==================== Auth API ====================
 
 // Registration policy:
@@ -375,9 +385,27 @@ app.post(`${BASE_PATH}/api/auth/register`, authLimiter, async (req, res) => {
     const dup = await queryOne('SELECT id FROM users WHERE LOWER(email) = LOWER(?)', [email]);
     if (dup) return res.status(409).json({ error: 'An account with this email already exists — log in instead', code: 'EMAIL_EXISTS' });
 
-    const created = await registerUser(email, password, name || email.split('@')[0]);
-    if (created.error) return res.status(400).json({ error: created.error });
+    // Atomic first-admin claim: concurrent registrations on a fresh
+    // deployment must produce exactly one platform admin. The singleton
+    // setup_claim row is inserted BEFORE creating the user; losers are
+    // rejected instead of also being promoted by the stale setupRequired.
+    let claimedSetup = false;
     if (setupRequired) {
+      const claim = await exec(
+        'INSERT INTO setup_claim (id, claimed_by) VALUES (1, ?) ON CONFLICT(id) DO NOTHING',
+        [email]
+      );
+      if ((claim.rowCount || 0) === 0) {
+        return res.status(410).json({ error: 'Setup already completed. Log in or use an invite.', code: 'SETUP_CLAIMED' });
+      }
+      claimedSetup = true;
+    }
+    const created = await registerUser(email, password, name || email.split('@')[0]);
+    if (created.error) {
+      if (claimedSetup) await exec('DELETE FROM setup_claim WHERE id = 1 AND claimed_by = ?', [email]).catch(() => {});
+      return res.status(400).json({ error: created.error });
+    }
+    if (claimedSetup) {
       await exec('UPDATE users SET role = ? WHERE id = ?', ['admin', created.id]);
     }
     await ensureUserHasWorkspace(created.id, name || email);
@@ -460,7 +488,7 @@ app.post(`${BASE_PATH}/api/auth/forgot-password`, authLimiter, async (req, res) 
 
     // Build reset link. Use the request's origin if available; fall back to
     // OAUTH_CALLBACK_BASE which we already maintain for SSO redirects.
-    const origin = process.env.APP_BASE_URL || process.env.OAUTH_CALLBACK_BASE || `https://${req.headers.host}`;
+    const origin = canonicalOrigin(req);
     const link = `${origin}${BASE_PATH}/#/reset-password?token=${encodeURIComponent(token)}`;
 
     // Best-effort email. If it fails we still return ok to the client; the
@@ -760,8 +788,8 @@ app.post(`${BASE_PATH}/api/workspaces/:id/members`, authMiddleware, async (req, 
        VALUES (?, ?, ?, ?, ?, ?, ?)`,
       [inviteId, req.params.id, email, role, hashInviteToken(token), req.user.id, expiresAt]
     );
-    const origin = process.env.APP_BASE_URL || process.env.OAUTH_CALLBACK_BASE || `https://${req.headers.host}`;
-    const link = `${origin}${BASE_PATH}/#/accept-invite?token=${token}`;
+    const origin = canonicalOrigin(req);
+    const link = origin ? `${origin}${BASE_PATH}/#/accept-invite?token=${token}` : `${BASE_PATH}/#/accept-invite?token=${token}`;
 
     // Best-effort: also email the invitee. Admins still get the link in the
     // response as a fallback for when send fails or they want to share it
@@ -1917,6 +1945,17 @@ app.post(`${BASE_PATH}/api/contacts/:id/reply`, rbac.requirePermission('contact.
 // production (fail-closed), allows in dev so local testing works.
 const { verifyResendSignature, verifyApifySignature } = require('./webhook-verify');
 
+// Idempotent webhook processing: first delivery wins, retries/replays are
+// acknowledged without re-running side effects.
+async function claimWebhookDelivery(provider, deliveryId) {
+  if (!deliveryId) return true; // unsigned dev mode: no id to dedupe on
+  const r = await exec(
+    'INSERT INTO webhook_deliveries (provider, delivery_id) VALUES (?, ?) ON CONFLICT(provider, delivery_id) DO NOTHING',
+    [provider, String(deliveryId)]
+  );
+  return (r.rowCount || 0) > 0;
+}
+
 app.post(`${BASE_PATH}/api/webhooks/resend/inbound`, async (req, res) => {
   // Verify webhook signature
   if (!verifyResendSignature(req)) {
@@ -1925,6 +1964,9 @@ app.post(`${BASE_PATH}/api/webhooks/resend/inbound`, async (req, res) => {
   }
 
   try {
+    if (!(await claimWebhookDelivery('resend-inbound', req.headers['svix-id']))) {
+      return res.json({ success: true, duplicate: true });
+    }
     const { from, to, subject, text, html, headers } = req.body;
     const fromEmail = typeof from === 'string' ? from : (from?.email || from?.[0]?.email || '');
     const toEmail = typeof to === 'string' ? to : (to?.email || to?.[0]?.email || '');
@@ -1938,8 +1980,33 @@ app.post(`${BASE_PATH}/api/webhooks/resend/inbound`, async (req, res) => {
     let contactId = null;
     let pipelineJobId = null;
 
-    // Search pipeline_jobs by email_to (the KOL's email we sent to)
-    const pipelineJob = await queryOne("SELECT * FROM pipeline_jobs WHERE email_to=? AND stage='monitor'", [fromEmail]);
+    // Thread identity first: In-Reply-To matching an outbound message id
+    // routes unambiguously. Sender-only matching across workspaces can
+    // disclose a reply to the wrong tenant, so ambiguous matches quarantine.
+    const threadId = String(inReplyTo || '').replace(/[<>]/g, '').trim();
+    let threadedContact = null;
+    if (threadId) {
+      threadedContact = await queryOne(
+        'SELECT id, workspace_id FROM contacts WHERE provider_message_id = ? LIMIT 1', [threadId]
+      ) || await queryOne(
+        "SELECT contact_id AS id, workspace_id FROM email_replies WHERE resend_email_id = ? AND direction='outbound' LIMIT 1", [threadId]
+      );
+    }
+    const pipelineCandidates = (await query(
+      "SELECT * FROM pipeline_jobs WHERE email_to=? AND stage='monitor' ORDER BY updated_at DESC", [fromEmail]
+    )).rows || [];
+    const contactCandidates = (await query(
+      "SELECT c.id, c.workspace_id FROM contacts c JOIN kols k ON c.kol_id=k.id AND k.workspace_id=c.workspace_id WHERE k.email=? ORDER BY c.created_at DESC", [fromEmail]
+    )).rows || [];
+    const candidateWorkspaces = new Set([
+      ...pipelineCandidates.map(r => r.workspace_id),
+      ...contactCandidates.map(r => r.workspace_id),
+    ].filter(Boolean));
+    const ambiguous = !threadedContact && candidateWorkspaces.size > 1;
+    const pipelineJob = ambiguous ? null
+      : (threadedContact
+        ? pipelineCandidates.find(r => r.workspace_id === threadedContact.workspace_id) || null
+        : pipelineCandidates[0] || null);
     if (pipelineJob) {
       pipelineJobId = pipelineJob.id;
       contactId = pipelineJob.contact_id;
@@ -1949,13 +2016,8 @@ app.post(`${BASE_PATH}/api/webhooks/resend/inbound`, async (req, res) => {
     }
 
     // Search contacts by KOL email (through kols table)
-    if (!contactId) {
-      const contact = await queryOne(
-        "SELECT c.id FROM contacts c JOIN kols k ON c.kol_id=k.id AND k.workspace_id=c.workspace_id WHERE k.email=? ORDER BY c.created_at DESC LIMIT 1",
-        [fromEmail]
-      );
-      if (contact) contactId = contact.id;
-    }
+    if (!contactId && threadedContact?.id) contactId = threadedContact.id;
+    if (!contactId && !ambiguous && contactCandidates[0]) contactId = contactCandidates[0].id;
 
     // Resolve workspace_id from the matched contact or pipeline_job so the
     // saved reply is visible through scoped() queries.
@@ -2000,6 +2062,9 @@ app.post(`${BASE_PATH}/api/webhooks/resend/events`, async (req, res) => {
     return res.status(401).json({ error: 'Invalid signature' });
   }
   try {
+    if (!(await claimWebhookDelivery('resend-events', req.headers['svix-id']))) {
+      return res.json({ success: true, recorded: 0, duplicate: true });
+    }
     const events = Array.isArray(req.body) ? req.body : [req.body];
     let recorded = 0;
 
@@ -2062,13 +2127,13 @@ app.post(`${BASE_PATH}/api/webhooks/resend/events`, async (req, res) => {
       } else if (shortType === 'bounced' || shortType === 'bounce') {
         const reason = data.reason || data.bounce_type || 'bounced';
         await exec(
-          `UPDATE contacts SET status = 'bounced', bounce_reason = ? WHERE id = ?`,
+          `UPDATE contacts SET status = 'bounced', bounce_reason = ? WHERE id = ? AND status NOT IN ('replied','opened')`,
           [String(reason).slice(0, 500), contactId]
         );
         await maybeBlockKol(contactId, `bounce: ${reason}`);
       } else if (shortType === 'complained') {
         await exec(
-          `UPDATE contacts SET status = 'bounced', bounce_reason = COALESCE(bounce_reason, 'complained') WHERE id = ?`,
+          `UPDATE contacts SET status = 'bounced', bounce_reason = COALESCE(bounce_reason, 'complained') WHERE id = ? AND status NOT IN ('replied','opened')`,
           [contactId]
         );
         // Spam complaints are strictly worse than bounces — block on the first one.
@@ -2105,6 +2170,9 @@ app.post(`${BASE_PATH}/api/webhooks/apify`, async (req, res) => {
     //     userId, createdAt, ... }
     const evt = req.body || {};
     const runId = evt.resource?.id;
+    if (runId && !(await claimWebhookDelivery('apify', `${runId}:${evt.resource?.status || ''}:${evt.createdAt || ''}`))) {
+      return res.json({ ok: true, runId, duplicate: true });
+    }
     const actorId = evt.resource?.actId;
     const status = evt.resource?.status;
 
@@ -2127,19 +2195,16 @@ app.post(`${BASE_PATH}/api/webhooks/apify`, async (req, res) => {
     // own), insert a new row so ops can still see the event.
     const existing = await queryOne('SELECT id FROM apify_runs WHERE run_id = ? LIMIT 1', [runId]);
     if (existing) {
+      // Never downgrade a terminal run (replayed RUNNING after SUCCEEDED).
       await exec(
         `UPDATE apify_runs SET status = ?, finished_at = CURRENT_TIMESTAMP,
          result_summary = COALESCE(result_summary, ?), error_message = COALESCE(error_message, ?)
-         WHERE id = ?`,
+         WHERE id = ? AND status NOT IN ('succeeded','failed','timeout')`,
         [internalStatus, JSON.stringify({ via: 'webhook' }), evt.resource?.statusMessage || null, existing.id]
       );
-    } else {
-      await exec(
-        `INSERT INTO apify_runs (id, actor_id, run_id, status, result_summary, started_at, finished_at)
-         VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
-        [uuidv4(), actorId || 'unknown', runId, internalStatus, JSON.stringify({ via: 'webhook', orphan: true })]
-      );
     }
+    // Unknown run: acknowledge without inserting an orphan row an attacker
+    // could use to pollute ops data.
 
     res.json({ ok: true, runId, status: internalStatus });
   } catch (e) {

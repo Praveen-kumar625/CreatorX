@@ -205,7 +205,7 @@ export default function PipelinePage() {
       loadJobs();
       setSelectedJob(null);
     } catch (e) { toast.error(e.message); }
-    setLoading(false);
+    finally { setLoading(false); }
   };
 
   const handleReject = async (job) => {
@@ -561,13 +561,18 @@ function EmailReviewModal({ job, onApprove, onReject, onClose, loading }) {
   const [subject, setSubject] = useState(job.email_subject || '');
   const [body, setBody] = useState(job.email_body || '');
   const [emailTo, setEmailTo] = useState(job.email_to || job.kol_email || '');
+  const [saving, setSaving] = useState(false);
+  const busy = loading || saving;
 
   const handleSaveAndApprove = async () => {
+    if (busy) return;
+    setSaving(true);
     try {
       await api.editPipelineEmail(job.id, { email_subject: subject, email_body: body, email_to: emailTo });
     } catch (e) {
       // Never approve after a failed edit — that sent the OLD email.
       toast.error(e.message);
+      setSaving(false);
       return;
     }
     onApprove({ ...job, email_to: emailTo, email_subject: subject, email_body: body });
@@ -647,13 +652,13 @@ function EmailReviewModal({ job, onApprove, onReject, onClose, loading }) {
         </FormField>
 
         <div style={{ display: 'flex', justifyContent: 'space-between', gap: '10px' }}>
-          <button className="btn btn-secondary" onClick={() => onReject(job)} disabled={loading}>
+          <button className="btn btn-secondary" onClick={() => onReject(job)} disabled={busy}>
             {t('pipeline.modal_regenerate')}
           </button>
           <div style={{ display: 'flex', gap: '10px' }}>
-            <button className="btn btn-secondary" onClick={onClose}>{t('pipeline.modal_cancel')}</button>
-            <button className="btn btn-primary" onClick={handleSaveAndApprove} disabled={loading || !emailTo}>
-              {loading ? t('pipeline.modal_sending') : t('pipeline.modal_approve')}
+            <button className="btn btn-secondary" onClick={onClose} disabled={busy}>{t('pipeline.modal_cancel')}</button>
+            <button className="btn btn-primary" onClick={handleSaveAndApprove} disabled={busy || !emailTo}>
+              {busy ? t('pipeline.modal_sending') : t('pipeline.modal_approve')}
             </button>
           </div>
         </div>

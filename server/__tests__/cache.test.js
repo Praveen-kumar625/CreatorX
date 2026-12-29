@@ -102,3 +102,12 @@ test('remember: honors explicit ttl', async () => {
   assert.equal(callCount, 2);
   assert.equal(v2, 2);
 });
+
+test('remember: concurrent misses share one producer call (no stampede)', async () => {
+  const c = createCache();
+  let calls = 0;
+  const producer = async () => { calls += 1; await new Promise(r => setTimeout(r, 30)); return 'v'; };
+  const results = await Promise.all(Array.from({ length: 20 }, () => c.remember('k', producer)));
+  assert.ok(results.every(v => v === 'v'));
+  assert.equal(calls, 1);
+});

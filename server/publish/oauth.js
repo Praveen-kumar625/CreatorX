@@ -17,6 +17,7 @@
 
 const crypto = require('crypto');
 const fetch = require('../proxy-fetch');
+const { assertSafeUrl } = require('../web/web-fetch');
 
 const CALLBACK_BASE = process.env.OAUTH_CALLBACK_BASE || 'https://CreatorXes.com';
 
@@ -748,9 +749,10 @@ async function publishGhost(creds, { text, title, tags }) {
   );
   const token = `${sigBase}.${sig}`;
 
+  try { assertSafeUrl(siteUrl); } catch (e) { return { success: false, error: `Unsafe Ghost site_url: ${e.message}` }; }
   const endpoint = `${siteUrl}/ghost/api/admin/posts/?source=html`;
   const res = await fetch(endpoint, {
-    method: 'POST',
+    method: 'POST', redirect: 'error',
     headers: { 'Content-Type': 'application/json', Authorization: `Ghost ${token}` },
     body: JSON.stringify({
       posts: [{
@@ -763,7 +765,7 @@ async function publishGhost(creds, { text, title, tags }) {
   });
   if (!res.ok) {
     const t = await res.text().catch(() => '');
-    return { success: false, error: `Ghost API ${res.status}: ${t.slice(0, 300)}` };
+    return { success: false, error: `Ghost API ${res.status}` };
   }
   const data = await res.json();
   const post = data.posts?.[0];
@@ -776,9 +778,10 @@ async function publishWordPress(creds, { text, title, tags }) {
     return { success: false, error: 'WordPress site_url, username and application_password required' };
   }
   const basic = Buffer.from(`${creds.username}:${creds.application_password}`).toString('base64');
+  try { assertSafeUrl(siteUrl); } catch (e) { return { success: false, error: `Unsafe WordPress site_url: ${e.message}` }; }
   const endpoint = `${siteUrl}/wp-json/wp/v2/posts`;
   const res = await fetch(endpoint, {
-    method: 'POST',
+    method: 'POST', redirect: 'error',
     headers: { 'Content-Type': 'application/json', Authorization: `Basic ${basic}` },
     body: JSON.stringify({
       title: title || (text || '').split('\n')[0].slice(0, 100) || 'Untitled',
@@ -788,7 +791,7 @@ async function publishWordPress(creds, { text, title, tags }) {
   });
   if (!res.ok) {
     const t = await res.text().catch(() => '');
-    return { success: false, error: `WordPress API ${res.status}: ${t.slice(0, 300)}` };
+    return { success: false, error: `WordPress API ${res.status}` };
   }
   const data = await res.json();
   return { success: true, platform_post_id: String(data.id), url: data.link };

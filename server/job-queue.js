@@ -13,7 +13,7 @@
 
 const { EventEmitter } = require('events');
 
-function createQueue({ concurrency = 2, defaultMaxRetries = 3, baseBackoffMs = 1000 } = {}) {
+function createQueue({ concurrency = 2, defaultMaxRetries = 3, baseBackoffMs = 1000, maxPending = 10000 } = {}) {
   const handlers = new Map();     // jobType -> handler fn
   const pending = [];             // waiting jobs
   const running = new Set();      // in-flight jobs
@@ -36,6 +36,11 @@ function createQueue({ concurrency = 2, defaultMaxRetries = 3, baseBackoffMs = 1
   function push(jobType, payload, opts = {}) {
     if (!handlers.has(jobType)) {
       throw new Error(`No handler registered for job type: ${jobType}`);
+    }
+    if (pending.length >= maxPending) {
+      const err = new Error(`Job queue full (${maxPending} pending)`);
+      err.code = 'QUEUE_FULL';
+      throw err;
     }
     const job = {
       id: nextId++,
@@ -109,11 +114,12 @@ function createQueue({ concurrency = 2, defaultMaxRetries = 3, baseBackoffMs = 1
 
     // If there are delayed jobs but none ready right now, schedule a tick
     if (running.size < concurrency && pending.length > 0) {
-      const nextRunAt = Math.min(...pending.map(j => j.runAt));
-      const delay = Math.max(10, nextRunAt - Date.now());
-      if (delay < 60_000) {
-        setTimeout(scheduleNext, delay).unref?.();
-      }
+      let nextRunAt = Infinity;
+      for (const j of pending) if (j.runAt < nextRunAt) nextRunAt = j.runAt;
+      // Always arm a wake-up (chunked at 60s): jobs delayed >60s were
+      // previously stranded until an unrelated push called scheduleNext().
+      const delay = Math.min(60_000, Math.max(10, nextRunAt - Date.now()));
+      setTimeout(scheduleNext, delay).unref?.();
     }
   }
 

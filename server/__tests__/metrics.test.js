@@ -96,3 +96,13 @@ test('httpMetricsMiddleware records request count + latency on res finish', asyn
   const latencyCount = metrics._counters.get('CreatorX_http_request_duration_seconds_count{method="GET",route="/api/test",status="200"}');
   assert.ok(latencyCount >= 1, 'latency count should bump');
 });
+
+test('httpMetricsMiddleware buckets unmatched routes (bounded cardinality)', () => {
+  const listeners = {};
+  const req = { method: 'GET', path: '/random-scanner-path-12345' };
+  const res = { statusCode: 404, once(event, fn) { listeners[event] = fn; } };
+  metrics.httpMetricsMiddleware(req, res, () => {});
+  listeners.finish?.();
+  assert.ok(metrics._counters.get('CreatorX_http_requests_total{method="GET",route="unmatched",status="404"}') >= 1);
+  for (const k of metrics._counters.keys()) assert.ok(!k.includes('random-scanner-path'), k);
+});

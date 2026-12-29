@@ -20,7 +20,7 @@
 const fetch = require('../proxy-fetch');
 const { URL } = require('url');
 
-const PRIVATE_HOST_RE = /^(0\.|127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.)/;
+const PRIVATE_HOST_RE = /^(0\.|127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.)/;
 // Max redirect hops before we give up. Matches the browser/undici default.
 const MAX_REDIRECTS = 5;
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
@@ -67,6 +67,14 @@ function isBlockedIpv6(hostname) {
   if (!hostname.startsWith('[') || !hostname.endsWith(']')) return false;
   const addr = hostname.slice(1, -1).toLowerCase();
   if (addr === '::1' || addr === '::' || addr === '::0') return true;
+  // NAT64 (64:ff9b::/96) and 6to4 (2002::/16) embed an IPv4 target.
+  if (addr.startsWith('64:ff9b:') || addr.startsWith('2002:')) return true;
+  // IPv4-compatible ::a.b.c.d / ::xxxx:xxxx (deprecated but routable).
+  const compat = addr.match(/^::([0-9a-f]{1,4}):([0-9a-f]{1,4})$/);
+  if (compat) {
+    const hi = parseInt(compat[1], 16), lo = parseInt(compat[2], 16);
+    return PRIVATE_HOST_RE.test([hi >> 8, hi & 0xFF, lo >> 8, lo & 0xFF].join('.'));
+  }
   // Unique-local (fc00::/7) and link-local (fe80::/10)
   if (/^f[cd][0-9a-f]{2}:/.test(addr)) return true;
   if (/^fe[89ab][0-9a-f]:/.test(addr)) return true;
@@ -74,7 +82,7 @@ function isBlockedIpv6(hostname) {
   // normalizes that to the hex form `::ffff:7f00:1` — handle both.
   const mappedDotted = addr.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/);
   if (mappedDotted) return PRIVATE_HOST_RE.test(mappedDotted[1]);
-  const mappedHex = addr.match(/^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/);
+  const mappedHex = addr.match(/^::ffff:(?:0:)?([0-9a-f]{1,4}):([0-9a-f]{1,4})$/);
   if (mappedHex) {
     const hi = parseInt(mappedHex[1], 16);
     const lo = parseInt(mappedHex[2], 16);
@@ -91,7 +99,7 @@ function isBlockedIpv6(hostname) {
  * gap is accepted for now; closing it needs a resolve-then-pin dispatcher.
  */
 function isBlockedHost(hostname) {
-  const host = String(hostname || '').toLowerCase();
+  const host = String(hostname || '').toLowerCase().replace(/\.+$/, '');
   if (!host) return true;
   if (host === 'localhost' || host.endsWith('.localhost')) return true;
   if (host.endsWith('.internal') || host.endsWith('.local')) return true;

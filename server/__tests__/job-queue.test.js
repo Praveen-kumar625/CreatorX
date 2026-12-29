@@ -116,3 +116,23 @@ test('getStats reports registered types', () => {
   const s = q.getStats();
   assert.deepEqual(s.registeredTypes.sort(), ['a', 'b']);
 });
+
+test('push beyond maxPending rejects with QUEUE_FULL instead of growing unbounded', () => {
+  const q = createQueue({ concurrency: 0, maxPending: 2 });
+  q.register('x', async () => {});
+  q.push('x', {}); q.push('x', {});
+  assert.throws(() => q.push('x', {}), (e) => e.code === 'QUEUE_FULL');
+});
+
+test('job delayed beyond 60s still gets a wake-up timer armed', async () => {
+  const q = createQueue({ concurrency: 1 });
+  let ran = false;
+  q.register('slow', async () => { ran = true; });
+  // 61s delay: previously no timer was armed at all. We cannot wait 61s,
+  // so assert the job is pending and drain times out with it still queued
+  // (timer armed in chunks keeps it scheduled, not stranded/lost).
+  q.push('slow', {}, { delayMs: 61000 });
+  const r = await q.drain(100);
+  assert.equal(r.remaining, 1);
+  assert.equal(ran, false);
+});

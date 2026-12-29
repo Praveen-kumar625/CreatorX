@@ -9,6 +9,18 @@
  * omitted or null, the env-based provider is used.
  */
 
+const { isBlockedHost } = require('./web/web-fetch');
+const SMTP_ALLOWED_PORTS = new Set([25, 465, 587, 2525]);
+// User-supplied SMTP hosts must not point at private/metadata ranges or
+// arbitrary ports (TCP scan / internal relay abuse). Env-configured hosts
+// are operator-trusted and exempt.
+function smtpGuardError(host, port, fromUser) {
+  if (!fromUser) return null;
+  if (!SMTP_ALLOWED_PORTS.has(port)) return `SMTP port ${port} not allowed (use 25, 465, 587 or 2525)`;
+  if (isBlockedHost(host)) return 'SMTP host points to a blocked/private range';
+  return null;
+}
+
 function escapeHtml(text) {
   return text
     .replace(/&/g, '&amp;')
@@ -155,6 +167,8 @@ async function sendViaSMTP({ to, subject, body, fromName, cfg }) {
   const user = creds.smtp_user || process.env.SMTP_USER;
   const pass = creds.smtp_pass || process.env.SMTP_PASS;
   if (!user || !pass) return { success: false, error: 'SMTP credentials missing on mailbox account' };
+  const guardErr = smtpGuardError(host, port, !!creds.smtp_host);
+  if (guardErr) return { success: false, error: guardErr };
 
   const nodemailer = require('nodemailer');
   const transport = nodemailer.createTransport({
@@ -162,6 +176,7 @@ async function sendViaSMTP({ to, subject, body, fromName, cfg }) {
     port,
     secure: port === 465,
     auth: { user, pass },
+    connectionTimeout: 10000, greetingTimeout: 10000, socketTimeout: 30000,
   });
 
   const fromEmail = cfg.fromEmail || user;
@@ -216,6 +231,8 @@ async function verifyConnection(mailboxAccount) {
     const nodemailer = require('nodemailer');
     const creds = cfg.creds || {};
     const port = parseInt(creds.smtp_port || process.env.SMTP_PORT) || 587;
+    const guardErr = smtpGuardError(creds.smtp_host || process.env.SMTP_HOST, port, !!creds.smtp_host);
+    if (guardErr) return { configured: true, verified: false, error: guardErr, provider: 'smtp' };
     const transport = nodemailer.createTransport({
       host: creds.smtp_host || process.env.SMTP_HOST,
       port,
@@ -224,6 +241,7 @@ async function verifyConnection(mailboxAccount) {
         user: creds.smtp_user || process.env.SMTP_USER,
         pass: creds.smtp_pass || process.env.SMTP_PASS,
       },
+      connectionTimeout: 10000, greetingTimeout: 10000, socketTimeout: 30000,
     });
     await transport.verify();
     return { configured: true, verified: true, provider: 'smtp' };
@@ -232,4 +250,4 @@ async function verifyConnection(mailboxAccount) {
   }
 }
 
-module.exports = { isConfigured, sendEmail, verifyConnection, getProvider, resolveConfig };
+module.exports = { isConfigured, sendEmail, verifyConnection, getProvider, resolveConfig, smtpGuardError };

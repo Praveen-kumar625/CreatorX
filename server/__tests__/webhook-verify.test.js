@@ -65,7 +65,7 @@ test('valid Resend signature verifies', () => {
   const secret = 'whsec_' + Buffer.from('resend-test-secret').toString('base64');
   const body = { type: 'email.delivered', data: { email_id: 'abc' } };
   const req = makeReq({ body });
-  const msgId = 'msg_1', ts = '1700000000';
+  const msgId = 'msg_1', ts = String(Math.floor(Date.now()/1000));
   const sig = signResend(secret, msgId, ts, req.rawBody);
   req.headers = { 'svix-id': msgId, 'svix-timestamp': ts, 'svix-signature': `v1,${sig}` };
   assert.equal(verifyResendSignature(req, secret), true);
@@ -75,7 +75,7 @@ test('tampered Resend body is rejected', () => {
   process.env.NODE_ENV = 'production';
   const secret = 'whsec_' + Buffer.from('resend-test-secret').toString('base64');
   const req = makeReq({ body: { type: 'email.delivered' } });
-  const msgId = 'msg_1', ts = '1700000000';
+  const msgId = 'msg_1', ts = String(Math.floor(Date.now()/1000));
   const sig = signResend(secret, msgId, ts, req.rawBody);
   req.headers = { 'svix-id': msgId, 'svix-timestamp': ts, 'svix-signature': `v1,${sig}` };
   req.rawBody = Buffer.from(JSON.stringify({ type: 'email.bounced' })); // tamper
@@ -108,4 +108,24 @@ test('valid Apify signature verifies; wrong one is rejected', () => {
 
   req.headers = { 'x-apify-webhook-signature': 'not-hex!!' };
   assert.equal(verifyApifySignature(req, secret), false);
+});
+
+test('stale Resend timestamp is rejected (replay window)', () => {
+  process.env.NODE_ENV = 'production';
+  const secret = 'whsec_' + Buffer.from('resend-test-secret').toString('base64');
+  const req = makeReq({ body: { type: 'email.delivered' } });
+  const msgId = 'msg_old', ts = String(Math.floor(Date.now() / 1000) - 3600);
+  const sig = signResend(secret, msgId, ts, req.rawBody);
+  req.headers = { 'svix-id': msgId, 'svix-timestamp': ts, 'svix-signature': `v1,${sig}` };
+  assert.equal(verifyResendSignature(req, secret), false);
+});
+
+test('missing svix-id is rejected when secret configured', () => {
+  process.env.NODE_ENV = 'production';
+  const secret = 'whsec_' + Buffer.from('resend-test-secret').toString('base64');
+  const req = makeReq({ body: {} });
+  const ts = String(Math.floor(Date.now() / 1000));
+  const sig = signResend(secret, '', ts, req.rawBody);
+  req.headers = { 'svix-timestamp': ts, 'svix-signature': `v1,${sig}` };
+  assert.equal(verifyResendSignature(req, secret), false);
 });

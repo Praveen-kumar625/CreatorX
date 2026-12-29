@@ -65,6 +65,15 @@ function serverEnv(extra = {}) {
     GOOGLE_AI_API_KEY: '',
     ARK_API_KEY: '',
     VOLC_API_KEY: '',
+    OPENROUTER_API_KEY: '',
+    GROQ_API_KEY: '',
+    DEEPSEEK_API_KEY: '',
+    OLLAMA_API_KEY: '',
+    AZURE_OPENAI_API_KEY: '',
+    AZURE_OPENAI_ENDPOINT: '',
+    CUSTOM_LLM_API_KEY: '',
+    CUSTOM_LLM_BASE_URL: '',
+    LLM_DEFAULT_PROVIDER: '',
 
     // Discovery / scraping providers.
     YOUTUBE_API_KEY: '',

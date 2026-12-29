@@ -816,7 +816,7 @@ function withSqliteTxLock(fn) {
 const WORKSPACE_EXEMPT_TABLES = new Set([
   'users', 'sessions',
   'workspaces', 'workspace_members',
-  'schema_migrations',
+  'schema_migrations', 'setup_claim', 'webhook_deliveries',
 ]);
 
 // Extract primary table name from a SQL statement. Best-effort; covers

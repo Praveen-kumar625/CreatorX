@@ -84,20 +84,20 @@ async function tick({ query, exec, queryOne, mailAgent, uuidv4, jobQueue }) {
         [contact.id]
       );
       if ((claimed.rowCount || 0) === 0) continue; // another tick/replica won
-      if (jobQueue) {
-        try {
-          // BullMQ's push is async — attach a .catch so a Redis failure in
-          // this fire-and-forget path can't become an unhandled rejection.
-          const p = jobQueue.push('email.send', { contactId: contact.id }, { maxRetries: 3 });
-          if (p && typeof p.catch === 'function') {
-            p.catch(e => log.warn('[scheduler] scheduled-send enqueue failed:', contact.id, e.message));
-          }
-        }
-        catch (e) { result.errors.push({ contactId: contact.id, error: e.message }); }
-      } else {
-        result.errors.push({ contactId: contact.id, error: 'job queue unavailable' });
+      try {
+        if (!jobQueue) throw new Error('job queue unavailable');
+        // Await BullMQ's async push: on failure roll the claim back so the
+        // contact is retryable next tick instead of stranded in 'pending'.
+        await jobQueue.push('email.send', { contactId: contact.id }, { maxRetries: 3 });
+        result.scheduled_sent += 1;
+      } catch (e) {
+        result.errors.push({ contactId: contact.id, error: e.message });
+        await exec(
+          `UPDATE contacts SET scheduled_send_at = ?, status = 'scheduled', send_error = ?
+           WHERE id = ? AND status = 'pending'`,
+          [contact.scheduled_send_at, `Enqueue failed: ${e.message}`.slice(0, 500), contact.id]
+        ).catch(rb => log.warn('[scheduler] scheduled-send rollback failed:', contact.id, rb.message));
       }
-      result.scheduled_sent += 1;
     }
 
     // 2) Multi-step follow-ups. A contact with follow_up_count=N is eligible
@@ -150,19 +150,23 @@ async function tick({ query, exec, queryOne, mailAgent, uuidv4, jobQueue }) {
           [nowIso, contact.id, step, inFlightCutoff]
         );
         if ((claim.rowCount || 0) === 0) continue; // already enqueued / advanced
-        const p = jobQueue.push('email.send', {
+        await jobQueue.push('email.send', {
           contactId: contact.id,
           subjectOverride: followUpSubject,
           bodyOverride: followUpBody,
           kind: 'followup',
           followUpStep: step + 1,
         }, { maxRetries: 3 });
-        if (p && typeof p.catch === 'function') {
-          p.catch(e => log.warn('[scheduler] follow-up enqueue failed:', contact.id, e.message));
-        }
         result.follow_ups_sent += 1;
       } catch (e) {
         result.errors.push({ contactId: contact.id, error: e.message });
+        // Clear the claim marker so the next tick can retry immediately
+        // instead of waiting out the 30-minute debounce.
+        await exec(
+          `UPDATE contacts SET last_send_attempt_at = NULL
+           WHERE id = ? AND COALESCE(follow_up_count, 0) = ?`,
+          [contact.id, step]
+        ).catch(rb => log.warn('[scheduler] follow-up claim rollback failed:', contact.id, rb.message));
       }
     }
 

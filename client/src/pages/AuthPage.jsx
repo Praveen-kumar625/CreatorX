@@ -161,7 +161,7 @@ export default function AuthPage() {
               </div>
             )}
 
-            <button type="submit" className="btn btn-primary auth-submit" disabled={loading || setupStatus === 'loading'}>
+            <button type="submit" className="btn btn-primary auth-submit" disabled={loading || (mode === 'register' && setupStatus === 'loading')}>
               {loading ? t('auth.signing_in') : setupStatus === 'loading' ? 'Checking setup…' : (mode === 'register' ? (setupRequired ? 'Create admin account' : 'Create account') : t('auth.sign_in'))}
             </button>
 

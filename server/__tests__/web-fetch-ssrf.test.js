@@ -167,3 +167,20 @@ test('the initial URL is validated before any request is made', async () => {
   await assert.rejects(safeFetchRaw('https://169.254.169.254/', { fetchImpl }), /blocked host range/);
   assert.equal(called, false, 'must not issue the request at all');
 });
+
+test('isBlockedHost: trailing-dot, CGNAT, NAT64, 6to4, v4-compatible blocked', () => {
+  const { isBlockedHost } = require('../web/web-fetch');
+  for (const h of ['localhost.', '100.100.100.200', '[64:ff9b::a9fe:a9fe]', '[2002:7f00:1::]', '[::7f00:1]', '[::ffff:0:7f00:1]']) {
+    assert.equal(isBlockedHost(h), true, h);
+  }
+  assert.equal(isBlockedHost('example.com'), false);
+});
+
+test('smtpGuardError blocks private host and non-SMTP ports for user creds', () => {
+  const { smtpGuardError } = require('../email');
+  assert.ok(smtpGuardError('127.0.0.1', 587, true));
+  assert.ok(smtpGuardError('169.254.169.254', 587, true));
+  assert.ok(smtpGuardError('smtp.example.com', 22, true));
+  assert.equal(smtpGuardError('smtp.example.com', 587, true), null);
+  assert.equal(smtpGuardError('127.0.0.1', 587, false), null); // operator env exempt
+});

@@ -150,11 +150,14 @@ export default function ContactThreadDrawer({ contact, campaignId, onClose, onCh
   }
 
   async function handleRetry() {
+    if (sending || saving || scheduling) return;
+    setSending(true);
     try {
       await api.retryEmail(contact.id);
       toast.success(t('contacts.drawer_retrying'));
       onChanged?.();
     } catch (e) { toast.error(e.message); }
+    finally { setSending(false); }
   }
 
   async function handleScheduleSend() {
@@ -170,6 +173,7 @@ export default function ContactThreadDrawer({ contact, campaignId, onClose, onCh
         cooperation_type: contact.cooperation_type,
         price_quote: contact.price_quote,
         notes: contact.notes,
+        mailbox_account_id: mailboxId || null,
       });
       await api.scheduleContact(contact.id, iso);
       toast.success(t('contacts.drawer_scheduled', { when: new Date(iso).toLocaleString() }));
@@ -179,15 +183,18 @@ export default function ContactThreadDrawer({ contact, campaignId, onClose, onCh
   }
 
   async function handleCancelSchedule() {
+    if (scheduling || sending) return;
+    setScheduling(true);
     try {
       await api.cancelScheduledContact(contact.id);
       setScheduledAt('');
       toast.success(t('contacts.drawer_schedule_cancelled'));
       onChanged?.();
     } catch (e) { toast.error(e.message); }
+    finally { setScheduling(false); }
   }
 
-  const canSend = subject && body && toEmail && !sending;
+  const canSend = subject && body && toEmail && !sending && !saving && !scheduling && !rendering;
 
   const combinedItems = useMemo(() => {
     if (!threadData) return [];

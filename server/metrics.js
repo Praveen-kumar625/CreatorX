@@ -40,7 +40,9 @@ function inc(name, labels = {}, by = 1) {
 function httpMetricsMiddleware(req, res, next) {
   const start = process.hrtime.bigint();
   res.once('finish', () => {
-    const route = req.route?.path || req.baseUrl || req.path || 'unknown';
+    // Unmatched routes share one bucket: raw req.path would let a scanner
+    // grow the counters Map unboundedly with random 404 paths.
+    const route = req.route?.path || 'unmatched';
     const labels = {
       method: req.method,
       route: route.length > 100 ? route.slice(0, 100) : route,

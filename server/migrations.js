@@ -1052,6 +1052,23 @@ const MIGRATIONS = [
     },
   },
 
+  {
+    id: '2026-12-29-setup-claim-webhook-deliveries',
+    description: 'Singleton setup_claim for atomic first-admin claim; webhook_deliveries for idempotent webhook processing',
+    up: async ({ exec }) => {
+      await exec(`CREATE TABLE IF NOT EXISTS setup_claim (
+        id INTEGER PRIMARY KEY,
+        claimed_by TEXT,
+        claimed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      )`);
+      await exec(`CREATE TABLE IF NOT EXISTS webhook_deliveries (
+        provider TEXT NOT NULL,
+        delivery_id TEXT NOT NULL,
+        received_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (provider, delivery_id)
+      )`);
+    },
+  },
 ];
 
 // Slugify helper — lowercase, replace non-alphanumeric with dashes,

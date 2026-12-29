@@ -181,3 +181,26 @@ test('scheduled-send query uses a CURRENT_TIMESTAMP-format "now" parameter (cros
   // Must look like an ISO 8601 string, not undefined or 'CURRENT_TIMESTAMP'.
   assert.match(capturedParams[0], /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/); // space format: ISO 'T' breaks SQLite text compare
 });
+
+test('scheduled-send enqueue failure rolls claim back and does not count as sent', async () => {
+  const dueRows = [{ id: 'c9', scheduled_send_at: '2020-01-01T00:00:00.000Z', kol_email: 'a@b.com' }];
+  const updates = [];
+  const mocks = makeMocks({ dueRows, updateCaptured: updates });
+  mocks.jobQueue = { push: () => Promise.reject(new Error('redis down')) };
+  const r = await scheduler.tick(mocks);
+  assert.equal(r.scheduled_sent, 0);
+  assert.ok(r.errors.some(e => e.contactId === 'c9'));
+  const rollback = updates.find(u => /status = 'scheduled'/.test(u.sql));
+  assert.ok(rollback, 'claim must be rolled back to scheduled');
+  assert.equal(rollback.params[0], '2020-01-01T00:00:00.000Z');
+});
+
+test('follow-up enqueue failure clears claim marker for immediate retry', async () => {
+  const followupRowsByStep = [[{ id: 'f9', email_subject: 'S', kol_email: 'x@x.com', workspace_id: 'w', follow_up_count: 0 }]];
+  const updates = [];
+  const mocks = makeMocks({ followupRowsByStep, updateCaptured: updates });
+  mocks.jobQueue = { push: () => Promise.reject(new Error('redis down')) };
+  const r = await scheduler.tick(mocks);
+  assert.equal(r.follow_ups_sent, 0);
+  assert.ok(updates.some(u => /last_send_attempt_at = NULL/.test(u.sql)), 'claim marker cleared');
+});

@@ -14,7 +14,8 @@
     "test:e2e:ui": "playwright test --config e2e/playwright.config.js --ui",
     "seed": "node server/seed-demo.js",
     "rotate-mailbox-key": "node server/scripts/rotate-mailbox-key.js",
-    "test:e2e:install": "playwright install chromium"
+    "test:e2e:install": "playwright install chromium",
+    "docs:check": "python3 docs/tools/check_docs.py"
   },
   "keywords": [
     "kol",
