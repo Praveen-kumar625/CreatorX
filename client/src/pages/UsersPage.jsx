@@ -130,7 +130,7 @@ export default function UsersPage() {
 
   return (
     <div className="page-container fade-in">
-      <div className="page-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+      <div className="page-header page-header-flex">
         <div>
           <h2>{t('users.title_management')}</h2>
           <p>{t('users.subtitle')}</p>
@@ -138,7 +138,7 @@ export default function UsersPage() {
         <button className="btn btn-primary" onClick={handleInvite}>{t('users.invite_user')}</button>
       </div>
 
-      <div className="stats-grid" style={{ gridTemplateColumns: 'repeat(4, 1fr)' }}>
+      <div className="stats-grid">
         <div className="stat-card">
           <div className="stat-icon purple">👥</div>
           <div><div className="stat-value">{users.length}</div><div className="stat-label">{t('users.stat_total_users')}</div></div>

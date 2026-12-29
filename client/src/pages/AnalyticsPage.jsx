@@ -117,7 +117,7 @@ export default function AnalyticsPage() {
       )}
 
       {cost && (
-        <div className="stats-grid" style={{ gridTemplateColumns: 'repeat(4, 1fr)' }}>
+        <div className="stats-grid">
           <div className="stat-card">
             <div className="stat-icon purple">$</div>
             <div><div className="stat-value">{money(cost.lifetime?.usdCents)}</div><div className="stat-label">{t('analytics.stat_lifetime')}</div></div>
@@ -146,7 +146,7 @@ export default function AnalyticsPage() {
           </div>
           {/* One filter row above everything it scopes — chart and table read
               the same slice. */}
-          <div style={{ display: 'flex', gap: 12, alignItems: 'flex-end' }}>
+          <div style={{ display: 'flex', gap: 12, alignItems: 'flex-end', flexWrap: 'wrap', minWidth: 0 }}>
             <div className="form-group" style={{ margin: 0 }}>
               <label className="form-label" htmlFor="usage-months">{t('usage.filter_window')}</label>
               <select
@@ -154,7 +154,7 @@ export default function AnalyticsPage() {
                 className="form-input"
                 value={usageMonths}
                 onChange={e => setUsageMonths(Number(e.target.value))}
-                style={{ minWidth: 130 }}
+                style={{ minWidth: 'min(130px, 100%)' }}
               >
                 {MONTH_WINDOWS.map(m => (
                   <option key={m} value={m}>{t('usage.window_months', { n: m })}</option>
@@ -168,7 +168,7 @@ export default function AnalyticsPage() {
                 className="form-input"
                 value={usageAgent}
                 onChange={e => setUsageAgent(e.target.value)}
-                style={{ minWidth: 160 }}
+                style={{ minWidth: 'min(160px, 100%)' }}
               >
                 <option value="">{t('usage.all_agents')}</option>
                 {usageAgentOptions.map(id => <option key={id} value={id}>{id}</option>)}
@@ -303,7 +303,7 @@ export default function AnalyticsPage() {
       <div className="card" style={{ marginTop: 16 }}>
         <h3 style={{ marginBottom: 14 }}>{t('analytics.platform_title')}</h3>
         {platforms.length === 0 ? <div className="empty-state"><p>{t('analytics.no_platforms')}</p></div> :
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 12 }}>
+          <div className="responsive-cards-sm">
             {platforms.map(p => (
               <div key={p.platform} className="card" style={{ padding: 14, border: '1px solid var(--border)' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
@@ -360,7 +360,7 @@ export default function AnalyticsPage() {
       <div className="card" style={{ marginTop: 16 }}>
         <h3 style={{ marginBottom: 14 }}>{t('analytics.content_title')}</h3>
         {Object.keys(content).length === 0 ? <div className="empty-state"><p>{t('analytics.no_content')}</p></div> :
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: 12 }}>
+          <div className="responsive-cards-sm">
             {Object.entries(content).map(([type, statuses]) => {
               const total = Object.values(statuses).reduce((a, b) => a + b, 0);
               return (

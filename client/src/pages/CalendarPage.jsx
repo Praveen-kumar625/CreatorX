@@ -68,10 +68,10 @@ export default function CalendarPage() {
   const weekdayKeys = ['weekday_sun', 'weekday_mon', 'weekday_tue', 'weekday_wed', 'weekday_thu', 'weekday_fri', 'weekday_sat'];
 
   return (
-    <div style={{ padding: 24, maxWidth: 1200, margin: '0 auto' }}>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
+    <div style={{ padding: 'clamp(14px, 3vw, 24px)', maxWidth: 1200, margin: '0 auto', minWidth: 0 }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16, flexWrap: 'wrap', gap: 12 }}>
         <h1 style={{ fontSize: 24, margin: 0 }}><span aria-hidden="true">📅</span> {t('calendar.title')}</h1>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', minWidth: 0 }}>
           <button
             onClick={() => setCursor(new Date(monthStart.getFullYear(), monthStart.getMonth() - 1, 1))}
             style={btnStyle}
@@ -80,7 +80,7 @@ export default function CalendarPage() {
           >
             <span aria-hidden="true">‹</span>
           </button>
-          <div style={{ minWidth: 170, textAlign: 'center', fontWeight: 600 }}>{monthLabel}</div>
+          <div style={{ minWidth: 0, flex: '1 1 auto', textAlign: 'center', fontWeight: 600 }}>{monthLabel}</div>
           <button
             onClick={() => setCursor(new Date(monthStart.getFullYear(), monthStart.getMonth() + 1, 1))}
             style={btnStyle}

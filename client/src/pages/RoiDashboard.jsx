@@ -102,7 +102,7 @@ export default function RoiDashboard() {
 
   return (
     <div className="page-container fade-in">
-      <div className="page-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+      <div className="page-header page-header-flex">
         <div>
           <h2>{t('roi.title_for', { name: campaign.name })}</h2>
           <p>{t('roi.subtitle')}</p>
@@ -112,7 +112,7 @@ export default function RoiDashboard() {
         </div>
       </div>
 
-      <div className="stats-grid" style={{ gridTemplateColumns: 'repeat(4, 1fr)' }}>
+      <div className="stats-grid">
         <MetricCard
           label={t('roi.metric_budget_util')}
           value={campaign.budget_utilization ? campaign.budget_utilization + '%' : '-'}
@@ -163,7 +163,7 @@ export default function RoiDashboard() {
             </BarChart>
           </ResponsiveContainer>
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: '10px', marginTop: '16px' }}>
+        <div className="responsive-roi-grid" style={{ marginTop: '16px' }}>
           <div className="card" style={{ padding: '12px', textAlign: 'center' }}>
             <div style={{ fontSize: '20px', fontWeight: '700', color: chartColors.info }}>{funnel.rates.delivery_rate ?? '0.0'}%</div>
             <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>{t('roi.delivery_rate')}</div>
@@ -216,7 +216,7 @@ export default function RoiDashboard() {
         </div>
       )}
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px', marginTop: '16px' }}>
+      <div className="responsive-split-equal" style={{ marginTop: '16px' }}>
         <div className="card">
           <h3 style={{ marginBottom: '14px' }}>{t('roi.kols_by_status')}</h3>
           {kolStatusData.length === 0 ? (
@@ -280,7 +280,7 @@ export default function RoiDashboard() {
 
       <div className="card" style={{ marginTop: '16px' }}>
         <h3 style={{ marginBottom: '14px' }}>{t('roi.content_perf_title')}</h3>
-        <div className="stats-grid" style={{ gridTemplateColumns: 'repeat(5, 1fr)' }}>
+        <div className="stats-grid">
           <MetricCard label={t('roi.pieces_published')} value={perf.content_count} color={chartColors.accent} />
           <MetricCard label={t('roi.views')} value={formatNumber(perf.total_views)} color={chartColors.info} />
           <MetricCard label={t('roi.likes')} value={formatNumber(perf.total_likes)} color={chartColors.danger} />

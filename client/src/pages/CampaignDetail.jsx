@@ -104,7 +104,7 @@ export default function CampaignDetail() {
 
   return (
     <div className="page-container fade-in">
-      <div className="page-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+      <div className="page-header page-header-flex">
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '4px' }}>
             <button className="btn-icon" onClick={() => navigate('/campaigns')} title={t('campaigns.back')}>

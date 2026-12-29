@@ -334,7 +334,7 @@ export default function ContentStudio() {
         </div>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 20 }}>
+      <div className="responsive-split-equal" style={{ gap: 20 }}>
         <div className="card">
           <h3 style={{ marginBottom: 14 }}>{t('studio.brief')}</h3>
 
@@ -595,7 +595,7 @@ export default function ContentStudio() {
           <p style={{ fontSize: 12, color: 'var(--text-muted)', margin: '0 0 14px' }}>
             {t('studio.publish_note')}
           </p>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(340px, 1fr))', gap: 12 }}>
+          <div className="responsive-cards-lg">
             {publishResults.map(r => (
               <div key={r.platform} className="card" style={{ padding: 14, border: '1px solid var(--border)' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'start', marginBottom: 8 }}>
@@ -668,7 +668,7 @@ export default function ContentStudio() {
         {pieces.length === 0 ? (
           <div className="empty-state"><p>{t('studio.library_empty')}</p></div>
         ) : (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: 12 }}>
+          <div className="responsive-cards">
             {pieces.map(p => (
               <div key={p.id} className="card" style={{ padding: 14, border: '1px solid var(--border)' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'start', marginBottom: 6 }}>

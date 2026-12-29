@@ -70,7 +70,7 @@ export default function ApifyRunsPage() {
 
   return (
     <div className="page-container fade-in">
-      <div className="page-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+      <div className="page-header page-header-flex">
         <div>
           <h2>{t('apify.runs_title')}</h2>
           <p>{t('apify.runs_subtitle')}{thresholdMin ? ` · ${t('apify.threshold_label', { min: thresholdMin })}` : ''}</p>
@@ -85,7 +85,7 @@ export default function ApifyRunsPage() {
         </div>
       </div>
 
-      <div className="stats-grid" style={{ gridTemplateColumns: 'repeat(5, 1fr)' }}>
+      <div className="stats-grid">
         <div className="stat-card">
           <div className="stat-icon purple">∑</div>
           <div><div className="stat-value">{summary.total}</div><div className="stat-label">{t('apify.total_runs')}</div></div>

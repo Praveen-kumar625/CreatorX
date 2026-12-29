@@ -107,7 +107,7 @@ export default function TranslatePage() {
         </div>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '420px 1fr', gap: 16 }}>
+      <div className="responsive-split-wide">
         <div className="card">
           <h3 style={{ marginTop: 0 }}>{t('translate.source')}</h3>
 

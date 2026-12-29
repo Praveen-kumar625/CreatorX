@@ -194,7 +194,7 @@ export default function ContactModule() {
       {loadError && contacts.length === 0 && (
         <ErrorCard error={loadError} onRetry={loadContacts} />
       )}
-      <div className="page-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+      <div className="page-header page-header-flex">
         <div>
           <h2>{t('contacts.title')}</h2>
           <p>{t('contacts.subtitle')}</p>
@@ -217,7 +217,7 @@ export default function ContactModule() {
         </div>
       </div>
 
-      <div className="stats-grid" style={{ gridTemplateColumns: 'repeat(7, 1fr)' }}>
+      <div className="stats-grid">
         <div className="stat-card"><div className="stat-icon orange">📧</div><div><div className="stat-value">{pipelineStats.drafts}</div><div className="stat-label">{t('contacts.stat_drafts')}</div></div></div>
         <div className="stat-card"><div className="stat-icon blue">📤</div><div><div className="stat-value">{pipelineStats.sent}</div><div className="stat-label">{t('contacts.stat_sent')}</div></div></div>
         <div className="stat-card"><div className="stat-icon purple">💬</div><div><div className="stat-value">{pipelineStats.replied}</div><div className="stat-label">{t('contacts.stat_replied')}</div></div></div>

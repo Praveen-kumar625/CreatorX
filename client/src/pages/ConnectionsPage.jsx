@@ -263,7 +263,7 @@ export default function ConnectionsPage() {
             <p>{t('connections.mailbox_empty')}</p>
           </div>
         ) : (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 12 }}>
+          <div className="responsive-cards">
             {mailboxes.map(mb => (
               <div key={mb.id} className="card" style={{ padding: 14 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
@@ -295,7 +295,7 @@ export default function ConnectionsPage() {
       <div className="card">
         <h3 style={{ marginBottom: 14 }}>{t('connections.platforms')}</h3>
         {loading ? <div className="empty-state"><p>{t('common.loading')}</p></div> :
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: 12 }}>
+          <div className="responsive-cards">
             {platforms.map(p => (
               <div key={p.id} className="card" style={{ padding: 14, border: '1px solid var(--border)' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>

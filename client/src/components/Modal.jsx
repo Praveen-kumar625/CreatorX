@@ -226,7 +226,7 @@ export function Drawer({
           background: 'var(--bg-card)',
           borderLeft: side === 'right' ? '1px solid var(--border)' : undefined,
           borderRight: side === 'left' ? '1px solid var(--border)' : undefined,
-          height: '100vh',
+          height: '100dvh',
           display: 'flex',
           flexDirection: 'column',
           ...style,

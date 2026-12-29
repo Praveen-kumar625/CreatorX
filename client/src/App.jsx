@@ -115,6 +115,19 @@ function AppContent() {
     return () => { cancelled = true; };
   }, [user, window.location.hash]);
 
+  // Escape closes the mobile drawer and returns focus to the toggle.
+  useEffect(() => {
+    if (!mobileNavOpen) return;
+    const onKey = (e) => {
+      if (e.key === 'Escape') {
+        setMobileNavOpen(false);
+        document.querySelector('.mobile-menu-btn')?.focus();
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [mobileNavOpen]);
+
   if (loading) {
     return (
       <div className="auth-page">
@@ -196,7 +209,7 @@ function AppContent() {
           onClick={() => setMobileNavOpen(false)}
           aria-hidden="true"
         />
-        <aside className={`sidebar ${mobileNavOpen ? 'open' : ''}`}>
+        <aside id="creatorx-sidebar" className={`sidebar ${mobileNavOpen ? 'open' : ''}`}>
           <div className="sidebar-header">
             <div className="sidebar-logo">
               <span>🎯</span>
@@ -286,7 +299,7 @@ function AppContent() {
           </div>
         </aside>
         <div className="main-wrapper">
-          <GlobalHeader onToggleMobileNav={() => setMobileNavOpen(o => !o)} />
+          <GlobalHeader mobileNavOpen={mobileNavOpen} onToggleMobileNav={() => setMobileNavOpen(o => !o)} />
           <main className="main-content" onClick={() => { if (showUserMenu) setShowUserMenu(false); if (mobileNavOpen) setMobileNavOpen(false); }}>
             {/* Per-route boundary: a render crash inside one page is contained
                 to the content area, leaving the sidebar + header usable so the
@@ -369,7 +382,7 @@ function HomeRedirect() {
   return <Navigate to={campaigns.length > 0 ? '/pipeline' : '/conductor'} replace />;
 }
 
-function GlobalHeader({ onToggleMobileNav }) {
+function GlobalHeader({ onToggleMobileNav, mobileNavOpen }) {
   const { campaigns, selectedCampaignId, selectedCampaign, selectCampaign } = useCampaign();
   const { t } = useI18n();
 
@@ -379,6 +392,8 @@ function GlobalHeader({ onToggleMobileNav }) {
         <button
           className="mobile-menu-btn"
           onClick={onToggleMobileNav}
+          aria-expanded={!!mobileNavOpen}
+          aria-controls="creatorx-sidebar"
           aria-label={t('nav.toggle_menu')}
           title={t('nav.toggle_menu')}
         >

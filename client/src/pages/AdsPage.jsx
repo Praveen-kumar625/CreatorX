@@ -60,7 +60,7 @@ export default function AdsPage() {
         </div>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '380px 1fr', gap: 16 }}>
+      <div className="responsive-split">
         <div className="card">
           <h3 style={{ marginTop: 0 }}>{t('ads.brief')}</h3>
 

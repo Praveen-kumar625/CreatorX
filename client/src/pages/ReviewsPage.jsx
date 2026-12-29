@@ -59,7 +59,7 @@ export default function ReviewsPage() {
       <div className="card" style={{ marginBottom: 16 }}>
         <h3 style={{ marginBottom: 12, fontSize: 16 }}>{t('reviews.harvest_title')}</h3>
         <form onSubmit={handleHarvest}>
-          <div style={{ display: 'grid', gridTemplateColumns: '160px 1fr 100px 100px', gap: 12 }}>
+          <div className="responsive-review-row">
             <div className="form-group" style={{ marginBottom: 0 }}>
               <label className="form-label" htmlFor="reviews-source">{t('reviews.source')}</label>
               <select id="reviews-source" className="form-select" value={source} onChange={e => setSource(e.target.value)}>
@@ -136,7 +136,7 @@ export default function ReviewsPage() {
               {t('reviews.run_miner_btn')}
             </button>
           </div>
-          <div className="stats-grid" style={{ gridTemplateColumns: 'repeat(5, 1fr)' }}>
+          <div className="stats-grid">
             <div className="stat-card">
               <div className="stat-icon purple">∑</div>
               <div><div className="stat-value">{summary.total}</div><div className="stat-label">{t('reviews.summary_total')}</div></div>

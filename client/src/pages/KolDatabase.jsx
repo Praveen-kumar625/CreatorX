@@ -116,7 +116,7 @@ export default function KolDatabase() {
 
   return (
     <div className="page-container fade-in">
-      <div className="page-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+      <div className="page-header page-header-flex">
         <div>
           <h2>{t('kol_db.title')}</h2>
           <p>{t('kol_db.subtitle')}</p>
@@ -144,7 +144,7 @@ export default function KolDatabase() {
         </div>
       </div>
 
-      <div className="stats-grid" style={{ gridTemplateColumns: 'repeat(5, 1fr)' }}>
+      <div className="stats-grid">
         <div className="stat-card">
           <div className="stat-icon purple">👥</div>
           <div><div className="stat-value">{kols.length}</div><div className="stat-label">{t('kol_db.stat_total')}</div></div>
@@ -188,7 +188,7 @@ export default function KolDatabase() {
 
       <div className="card" style={{ padding: '14px 16px', marginBottom: '16px' }}>
         <div style={{ display: 'flex', gap: '12px', alignItems: 'center', flexWrap: 'wrap' }}>
-          <form onSubmit={handleSearch} style={{ display: 'flex', gap: '8px', flex: 1, minWidth: '200px' }}>
+          <form onSubmit={handleSearch} style={{ display: 'flex', gap: '8px', flex: '1 1 200px', minWidth: 0, flexWrap: 'wrap' }}>
             <input className="form-input" placeholder={t('kol_db.search_placeholder')} value={search} onChange={e => setSearch(e.target.value)} style={{ flex: 1 }} />
             <button type="submit" className="btn btn-secondary btn-sm">{t('kol_db.search_btn')}</button>
           </form>
@@ -455,7 +455,7 @@ function KolDetailModal({ kol, onClose }) {
           <button className="btn-icon" onClick={onClose} aria-label={t('common.close')} title={t('common.close')}>✕</button>
         </div>
         <div className="modal-body">
-          <div className="stats-grid" style={{ gridTemplateColumns: 'repeat(4, 1fr)', marginBottom: '20px' }}>
+          <div className="stats-grid" style={{ marginBottom: '20px' }}>
             <div className="stat-card"><div><div className="stat-value">{formatNumber(kol.followers)}</div><div className="stat-label">{t('kol_db.col_followers')}</div></div></div>
             <div className="stat-card"><div><div className="stat-value">{kol.engagement_rate?.toFixed(1) || '0'}%</div><div className="stat-label">{t('kol_db.detail_engagement')}</div></div></div>
             <div className="stat-card"><div><div className="stat-value">{formatNumber(kol.avg_views)}</div><div className="stat-label">{t('kol_db.detail_avg_views')}</div></div></div>

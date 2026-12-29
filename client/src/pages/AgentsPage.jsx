@@ -119,7 +119,7 @@ export default function AgentsPage() {
       </div>
 
       {cost && (
-        <div className="stats-grid" style={{ gridTemplateColumns: 'repeat(4, 1fr)' }}>
+        <div className="stats-grid">
           <div className="stat-card">
             <div className="stat-icon purple">$</div>
             <div><div className="stat-value">{formatMoney(cost.lifetime?.usdCents)}</div><div className="stat-label">{t('agents.stat_lifetime')}</div></div>
@@ -143,7 +143,7 @@ export default function AgentsPage() {
         <div className="card-header"><h3>{t('agents.catalog_title', { count: agents.length })}</h3></div>
         {loading ? <div className="empty-state"><p>{t('agents.loading')}</p></div> :
           agents.length === 0 ? <div className="empty-state"><h4>{t('agents.no_agents_title')}</h4><p>{t('agents.no_agents_hint')}</p></div> :
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: 12 }}>
+          <div className="responsive-cards">
             {agents.map(a => (
               <div key={a.id} className="card" style={{ padding: 14, border: '1px solid var(--border)' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'start', marginBottom: 6 }}>

@@ -185,7 +185,7 @@ export default function DiscoveryPage() {
           <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>{t('discovery.keywords_hint')}</p>
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+        <div className="responsive-split-equal" style={{ gap: 12 }}>
           <div className="form-group">
             <label className="form-label" htmlFor="discovery-min">{t('discovery.min_subscribers')}</label>
             <input

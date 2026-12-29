@@ -299,14 +299,14 @@ export default function PipelinePage() {
         <>
           <div className="card" style={{ marginBottom: '20px' }}>
             <h3 style={{ marginBottom: '12px', fontSize: '15px' }}>{t('pipeline.add_url_title')}</h3>
-            <div style={{ display: 'flex', gap: '10px' }}>
+            <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
               <input
                 type="text"
                 placeholder={t('pipeline.url_placeholder')}
                 value={url}
                 onChange={e => setUrl(e.target.value)}
                 onKeyDown={e => e.key === 'Enter' && handleStartPipeline()}
-                style={{ flex: 1, padding: '10px 14px', borderRadius: '8px', border: '1px solid var(--border)', background: 'var(--bg-elevated)', color: 'var(--text-primary)', fontSize: '14px' }}
+                style={{ flex: '1 1 180px', minWidth: 0, minHeight: 44, padding: '10px 14px', borderRadius: '8px', border: '1px solid var(--border)', background: 'var(--bg-elevated)', color: 'var(--text-primary)', fontSize: '14px' }}
               />
               <button className="btn btn-primary" onClick={handleStartPipeline} disabled={submitting || !url.trim()}>
                 {submitting ? t('pipeline.working') : `🚀 ${t('pipeline.start')}`}
@@ -317,7 +317,7 @@ export default function PipelinePage() {
             </p>
           </div>
 
-          <div className="stats-grid" style={{ gridTemplateColumns: 'repeat(4, 1fr)', marginBottom: '20px' }}>
+          <div className="stats-grid" style={{ marginBottom: '20px' }}>
             <div className="stat-card"><div><div className="stat-value">{activeJobs.length}</div><div className="stat-label">{t('pipeline.stat_processing')}</div></div></div>
             <div className="stat-card"><div><div className="stat-value" style={{ color: 'var(--warning)' }}>{reviewJobs.length}</div><div className="stat-label">{t('pipeline.stat_awaiting')}</div></div></div>
             <div className="stat-card"><div><div className="stat-value" style={{ color: 'var(--success)' }}>{sentJobs.length}</div><div className="stat-label">{t('pipeline.stat_sent')}</div></div></div>
@@ -445,7 +445,7 @@ export default function PipelinePage() {
                 })}
               </div>
             )}
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr auto auto auto', gap: '10px', alignItems: 'end' }}>
+            <div className="responsive-pipeline-form">
               <div>
                 <label style={{ fontSize: '12px', color: 'var(--text-muted)', display: 'block', marginBottom: '4px' }}>{t('pipeline.discovery_keywords')}</label>
                 <input
@@ -573,7 +573,7 @@ function EmailReviewModal({ job, onApprove, onReject, onClose, loading }) {
       overlayClassName=""
       overlayStyle={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
       className=""
-      style={{ background: 'var(--bg-card)', borderRadius: '12px', padding: '24px', width: '700px', maxHeight: '85vh', overflow: 'auto', border: '1px solid var(--border)' }}
+      style={{ background: 'var(--bg-card)', borderRadius: '12px', padding: '24px', width: 'min(700px, calc(100vw - 24px))', maxHeight: '85dvh', overflow: 'auto', border: '1px solid var(--border)' }}
     >
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
@@ -670,7 +670,7 @@ function EmailThreadModal({ data, onClose }) {
       overlayClassName=""
       overlayStyle={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
       className=""
-      style={{ background: 'var(--bg-card)', borderRadius: '12px', padding: '24px', width: '700px', maxHeight: '85vh', overflow: 'auto', border: '1px solid var(--border)' }}
+      style={{ background: 'var(--bg-card)', borderRadius: '12px', padding: '24px', width: 'min(700px, calc(100vw - 24px))', maxHeight: '85dvh', overflow: 'auto', border: '1px solid var(--border)' }}
     >
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
           <div>
@@ -752,7 +752,7 @@ function EmailTasksPane({ tasks, stats, onRetry, onSyncStatus, t }) {
 
   return (
     <div>
-      <div className="stats-grid" style={{ gridTemplateColumns: 'repeat(5, 1fr)', marginBottom: 20 }}>
+      <div className="stats-grid" style={{ marginBottom: 20 }}>
         <div className="stat-card">
           <div><div className="stat-value">{stats?.pending || 0}</div>
           <div className="stat-label">{t('pipeline.email_stat_queued')}</div></div>

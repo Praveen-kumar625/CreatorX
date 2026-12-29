@@ -203,7 +203,7 @@ export default function InviteCodesPage() {
       {!noWorkspaces && (
       <div className="card" style={{ marginBottom: 16 }}>
         <h3 style={{ marginBottom: 12, fontSize: 16 }}>{t('invite_codes.create_title')}</h3>
-        <form onSubmit={handleCreate} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12 }}>
+        <form onSubmit={handleCreate} className="responsive-form-grid">
           <div className="form-group" style={{ marginBottom: 0 }}>
             <label className="form-label" htmlFor="ic-workspace">{t('invite_codes.field_workspace')}</label>
             <select

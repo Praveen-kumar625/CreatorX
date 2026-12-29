@@ -43,7 +43,7 @@ export default function CampaignList() {
 
   return (
     <div className="page-container fade-in">
-      <div className="page-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+      <div className="page-header page-header-flex">
         <div>
           <h2>{t('campaigns.title')}</h2>
           <p>{t('campaigns.subtitle')}</p>
@@ -66,7 +66,7 @@ export default function CampaignList() {
           <button className="btn btn-primary" onClick={() => setShowCreate(true)}>{t('campaigns.create_campaign')}</button>
         </div>
       ) : (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(360px, 1fr))', gap: '16px' }}>
+        <div className="responsive-cards-xl">
           {campaigns.map(c => (
             <div
               key={c.id}

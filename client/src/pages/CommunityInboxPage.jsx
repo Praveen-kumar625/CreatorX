@@ -152,15 +152,15 @@ export default function CommunityInboxPage() {
         </div>
       </div>
 
-      <div className="stats-grid" style={{ gridTemplateColumns: 'repeat(4, 1fr)' }}>
+      <div className="stats-grid">
         <StatusChip label={t('inbox.status_open')} value={byStatus.open || 0} active={statusFilter === 'open'} onClick={() => setStatusFilter('open')} />
         <StatusChip label={t('inbox.status_resolved')} value={byStatus.resolved || 0} active={statusFilter === 'resolved'} onClick={() => setStatusFilter('resolved')} />
         <StatusChip label={t('inbox.status_snoozed')} value={byStatus.snoozed || 0} active={statusFilter === 'snoozed'} onClick={() => setStatusFilter('snoozed')} />
         <StatusChip label={t('inbox.status_all')} value={Object.values(byStatus).reduce((a, b) => a + b, 0)} active={statusFilter === ''} onClick={() => setStatusFilter('')} />
       </div>
 
-      <div style={{ marginTop: 16, display: 'grid', gridTemplateColumns: '1fr 1.3fr', gap: 16 }}>
-        <div className="card" style={{ padding: 0, maxHeight: 'calc(100vh - 260px)', overflow: 'auto' }}>
+      <div className="responsive-split-inbox" style={{ marginTop: 16 }}>
+        <div className="card" style={{ padding: 0, maxHeight: 'calc(100dvh - 260px)', overflow: 'auto' }}>
           <div style={{ padding: '10px 14px', borderBottom: '1px solid var(--border)', display: 'flex', gap: 8, alignItems: 'center' }}>
             <select
               value={platformFilter}
@@ -229,7 +229,7 @@ export default function CommunityInboxPage() {
           )}
         </div>
 
-        <div className="card" style={{ maxHeight: 'calc(100vh - 260px)', overflow: 'auto' }}>
+        <div className="card" style={{ maxHeight: 'calc(100dvh - 260px)', overflow: 'auto' }}>
           {!selected ? (
             <div className="empty-state">
               <p>{t('inbox.select_hint')}</p>

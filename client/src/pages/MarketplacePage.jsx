@@ -142,8 +142,8 @@ export default function MarketplacePage() {
 
   return (
     <div className="page-container fade-in">
-      <div className="page-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16, flexWrap: 'wrap' }}>
-        <div style={{ flex: 1, minWidth: 280 }}>
+      <div className="page-header page-header-flex">
+        <div style={{ flex: '1 1 240px', minWidth: 0 }}>
           <h2>{t('marketplace.title')}</h2>
           <p>{t('marketplace.subtitle')}</p>
         </div>
@@ -177,7 +177,7 @@ export default function MarketplacePage() {
 
       <form className="card" style={{ marginBottom: 16 }} onSubmit={handleApply}>
         <h3 style={{ marginTop: 0, marginBottom: 12, fontSize: 16 }}>{t('marketplace.filters_title')}</h3>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 12 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(170px, 100%), 1fr))', gap: 12 }}>
           <FormField label={t('marketplace.filter_platform')} style={{ marginBottom: 0 }}>
             <select
               className="form-select"
@@ -263,7 +263,7 @@ export default function MarketplacePage() {
             {t('marketplace.count_label', { shown: items.length, total })}
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 16 }}>
+          <div className="responsive-cards-md">
             {items.map(c => (
               <div className="card" key={c.id} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
