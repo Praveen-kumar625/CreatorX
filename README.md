@@ -25,7 +25,7 @@
 <sub>AUTHOR · DESIGNER · BUILDER &nbsp;—&nbsp; PKJ</sub>
 
 [Why](#why) · [Contents](#contents) · [Your key](#your-key) · [Rupees](#rupees) ·
-[Design](#design) · [Architecture](#architecture) · [Run it](#run-it) ·
+[Design](#design) · [Architecture](#architecture) · [Run it](#run-it) · [Documentation](docs/README.md) ·
 [Verification](#verification) · [Security](#security)
 
 </div>
