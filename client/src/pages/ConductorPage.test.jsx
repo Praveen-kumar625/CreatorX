@@ -183,7 +183,7 @@ describe('ConductorPage — execution over SSE', () => {
     });
     await screen.findByText('Proposed plan');
     await user.click(screen.getByRole('button', { name: /Approve & run/i }));
-    await waitFor(() => expect(api.conductorRun).toHaveBeenCalledWith('plan-1'));
+    await waitFor(() => expect(api.conductorRun).toHaveBeenCalledWith('plan-1', {}));
     await waitFor(() => expect(h.instances.length).toBe(2));
     return h.instances[1];
   }
