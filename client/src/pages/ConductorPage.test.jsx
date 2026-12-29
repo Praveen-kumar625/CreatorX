@@ -322,6 +322,16 @@ describe('ConductorPage — fallbacks', () => {
 
 
 describe('ConductorPage — recent plans loading and View', () => {
+  it('renders a human label for awaiting_step_approval, never the raw key', async () => {
+    api.listConductorPlans.mockResolvedValue({
+      plans: [{ ...recentPlan('plan-1', 'Gated plan'), status: 'awaiting_step_approval' }],
+    });
+    renderPage();
+
+    expect(await screen.findByText('Awaiting step approval')).toBeInTheDocument();
+    expect(screen.queryByText(/conductor\.status_/i)).not.toBeInTheDocument();
+  });
+
   it('waits for workspace validation before loading recent plans', async () => {
     workspaceState.loading = true;
     const { rerender } = renderPage();

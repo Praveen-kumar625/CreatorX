@@ -620,6 +620,8 @@ const MESSAGES = {
       status_error: 'Error',
       status_building: 'Building',
       status_pending_approval: 'Awaiting approval',
+      status_awaiting_step_approval: 'Awaiting step approval',
+      status_awaiting_approval: 'Awaiting approval',
       status_skipped: 'Skipped',
       // Live progress (roadmap B3 — SSE)
       building_title: 'Building your plan',
