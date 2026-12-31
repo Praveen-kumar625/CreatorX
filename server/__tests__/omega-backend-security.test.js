@@ -326,7 +326,9 @@ test('spa fallback classification strips BASE_PATH before api/assets checks', ()
   assert.equal(classifySpaPath('/api/unknown', ''), 'api');
   assert.equal(classifySpaPath('/campaigns', ''), 'spa');
   // A sibling prefix is not the base path.
-  assert.equal(classifySpaPath('/CreatorXtra/assets/app.js', '/CreatorX'), 'spa');
+  assert.equal(classifySpaPath('/CreatorXtra/campaigns', '/CreatorX'), 'spa');
+  assert.equal(classifySpaPath('/robots.txt', ''), 'file');
+  assert.equal(classifySpaPath('/.env', ''), 'file');
 });
 
 test('index.js spa fallback uses the BASE_PATH-aware classifier', () => {

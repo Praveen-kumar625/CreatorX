@@ -1217,3 +1217,6 @@ tr[aria-selected="true"] td, tr.selected td { background: rgba(185,220,78,.18); 
 .calendar-event-btn { min-height: 44px; }
 .calendar-more-btn { min-height: 44px; min-width: 44px; }
 @media (max-width: 600px) { .calendar-event-btn { font-size: 11px !important; padding: 6px !important; } }
+
+:root { --bg-elevated: var(--bg-card, #fffdf5); }
+.input { width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm, 8px); background: var(--bg-card, #fff); color: var(--text-primary, inherit); font: inherit; font-size: 16px; box-sizing: border-box; }

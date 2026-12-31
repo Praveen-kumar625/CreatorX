@@ -97,6 +97,7 @@ function resolveConfig(mailbox) {
       replyTo: mailbox.reply_to || process.env.RESEND_REPLY_TO || null,
       signatureHtml: mailbox.signature_html || null,
       creds,
+      fromMailbox: true,
     };
   }
   const provider = getProvider();
@@ -150,7 +151,7 @@ async function sendEmail({ to, subject, body, fromName, mailboxAccount, onCredsR
 }
 
 async function sendViaResend({ to, subject, body, fromName, cfg }) {
-  const apiKey = cfg?.creds?.api_key || process.env.RESEND_API_KEY;
+  const apiKey = cfg?.creds?.api_key || (cfg?.fromMailbox ? null : process.env.RESEND_API_KEY);
   if (!apiKey) return { success: false, error: 'Resend API key missing on mailbox account' };
 
   const { Resend } = require('resend');
@@ -181,10 +182,12 @@ async function sendViaResend({ to, subject, body, fromName, cfg }) {
 
 async function sendViaSMTP({ to, subject, body, fromName, cfg }) {
   const creds = cfg.creds || {};
-  const host = creds.smtp_host || process.env.SMTP_HOST || 'smtp.gmail.com';
-  const port = parseInt(creds.smtp_port || process.env.SMTP_PORT) || 587;
-  const user = creds.smtp_user || process.env.SMTP_USER;
-  const pass = creds.smtp_pass || process.env.SMTP_PASS;
+  // A workspace mailbox must use only its own credentials: falling back
+  // to deployment SMTP_* would send deployment secrets to a user host.
+  const host = creds.smtp_host || (cfg.fromMailbox ? null : process.env.SMTP_HOST) || 'smtp.gmail.com';
+  const port = parseInt(creds.smtp_port || (cfg.fromMailbox ? null : process.env.SMTP_PORT)) || 587;
+  const user = creds.smtp_user || (cfg.fromMailbox ? null : process.env.SMTP_USER);
+  const pass = creds.smtp_pass || (cfg.fromMailbox ? null : process.env.SMTP_PASS);
   if (!user || !pass) return { success: false, error: 'SMTP credentials missing on mailbox account' };
   const guardErr = smtpGuardError(host, port, !!creds.smtp_host);
   if (guardErr) return { success: false, error: guardErr };
@@ -197,6 +200,7 @@ async function sendViaSMTP({ to, subject, body, fromName, cfg }) {
     ...(pinned.tls ? { tls: pinned.tls } : {}),
     port,
     secure: port === 465,
+    requireTLS: port !== 465,
     auth: { user, pass },
     connectionTimeout: 10000, greetingTimeout: 10000, socketTimeout: 30000,
   });
@@ -225,7 +229,7 @@ async function verifyConnection(mailboxAccount) {
   if (!cfg.provider) return { configured: false };
 
   if (cfg.provider === 'resend') {
-    const apiKey = cfg?.creds?.api_key || process.env.RESEND_API_KEY;
+    const apiKey = cfg?.creds?.api_key || (cfg?.fromMailbox ? null : process.env.RESEND_API_KEY);
     return { configured: !!apiKey, verified: !!apiKey, provider: 'resend' };
   }
 
@@ -262,6 +266,7 @@ async function verifyConnection(mailboxAccount) {
       ...(pinned.tls ? { tls: pinned.tls } : {}),
       port,
       secure: port === 465,
+    requireTLS: port !== 465,
       auth: {
         user: creds.smtp_user || process.env.SMTP_USER,
         pass: creds.smtp_pass || process.env.SMTP_PASS,

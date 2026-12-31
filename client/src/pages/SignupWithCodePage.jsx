@@ -13,7 +13,8 @@ import AuthorCredit from '../components/AuthorCredit';
 // On success the server returns a session token — we auto-login + redirect.
 export default function SignupWithCodePage() {
   const { t } = useI18n();
-  const { setSessionFromApi } = useAuth();
+  const { setSessionFromApi, register } = useAuth();
+  const [showInvite, setShowInvite] = useState(false);
 
   const [code, setCode] = useState('');
   const [codeInfo, setCodeInfo] = useState(null);
@@ -32,6 +33,7 @@ export default function SignupWithCodePage() {
     if (initial) {
       const upper = initial.trim().toUpperCase();
       setCode(upper);
+      setShowInvite(true);
       lookupCode(upper);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -116,7 +118,47 @@ export default function SignupWithCodePage() {
         </div>
 
         <div className="auth-card">
-          {!codeInfo && (
+          {!codeInfo && !showInvite && (
+            <form onSubmit={async (e) => {
+              e.preventDefault(); setSubmitError('');
+              if (!form.name.trim()) { setSubmitError(t('auth.please_enter_name')); return; }
+              if (!form.email.trim()) { setSubmitError(t('signup.please_enter_email')); return; }
+              if (form.password.length < 8) { setSubmitError(t('auth.password_too_short')); return; }
+              setSubmitting(true);
+              try { await register(form.name.trim(), form.email.trim().toLowerCase(), form.password); }
+              catch (err) { setSubmitError(err.message); }
+              setSubmitting(false);
+            }}>
+              <div className="form-group">
+                <label className="form-label" htmlFor="create-name">{t('auth.name')}</label>
+                <input id="create-name" className="form-input" type="text" placeholder={t('auth.name_placeholder')} value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} autoComplete="name" autoFocus required />
+              </div>
+              <div className="form-group">
+                <label className="form-label" htmlFor="create-email">{t('auth.email')}</label>
+                <input id="create-email" className="form-input" type="email" placeholder={t('auth.email_placeholder')} value={form.email} onChange={e => setForm(f => ({ ...f, email: e.target.value }))} autoComplete="email" required />
+              </div>
+              <div className="form-group">
+                <label className="form-label" htmlFor="create-password">{t('auth.password')}</label>
+                <PasswordInput id="create-password" placeholder={t('auth.password_new_placeholder')} value={form.password} onChange={e => setForm(f => ({ ...f, password: e.target.value }))} autoComplete="new-password" required />
+              </div>
+              {submitError && <div className="auth-error" role="alert">{submitError}</div>}
+              <button type="submit" className="btn btn-primary auth-submit" disabled={submitting}>
+                {submitting ? t('signup.creating') : 'Create account'}
+              </button>
+              <p style={{ fontSize: 12, textAlign: 'center', marginTop: 12 }}>
+                <button type="button" onClick={() => setShowInvite(true)} style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', fontSize: 12 }}>
+                  Have an invite code? Use it here (optional)
+                </button>
+              </p>
+              <div className="auth-footer">
+                <p style={{ fontSize: 12, color: 'var(--text-muted)', textAlign: 'center', marginTop: 12 }}>
+                  {t('signup.have_account')} <a href="#/login" style={{ color: 'var(--accent)' }}>{t('auth.sign_in')}</a>
+                </p>
+              </div>
+            </form>
+          )}
+
+          {!codeInfo && showInvite && (
             <form onSubmit={(e) => { e.preventDefault(); lookupCode(); }}>
               <div className="form-group">
                 <label className="form-label" htmlFor="signup-code">{t('signup.code_label')}</label>
@@ -136,7 +178,7 @@ export default function SignupWithCodePage() {
                 </p>
               </div>
               {lookupError && (
-                <div className="auth-error">
+                <div className="auth-error" role="alert">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="16" height="16"><circle cx="12" cy="12" r="10" /><line x1="15" y1="9" x2="9" y2="15" /><line x1="9" y1="9" x2="15" y2="15" /></svg>
                   {lookupError}
                 </div>
@@ -214,7 +256,7 @@ export default function SignupWithCodePage() {
               </div>
 
               {submitError && (
-                <div className="auth-error">
+                <div className="auth-error" role="alert">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="16" height="16"><circle cx="12" cy="12" r="10" /><line x1="15" y1="9" x2="9" y2="15" /><line x1="9" y1="9" x2="15" y2="15" /></svg>
                   {submitError}
                 </div>

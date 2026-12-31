@@ -121,8 +121,8 @@ function AppContent() {
   const { user, loading, logout, retryAttempt = 1, authError = null, retrySession, dismissSessionCheck } = useAuth();
   const [showUserMenu, setShowUserMenu] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
-  const [isMobileNav, setIsMobileNav] = useState(() => typeof window !== 'undefined' && window.matchMedia('(max-width: 600px)').matches);
-  useEffect(() => { const mq = window.matchMedia('(max-width: 600px)'); const on = () => setIsMobileNav(mq.matches); mq.addEventListener?.('change', on); return () => mq.removeEventListener?.('change', on); }, []);
+  const [isMobileNav, setIsMobileNav] = useState(() => typeof window !== 'undefined' && window.matchMedia('(max-width: 768px)').matches);
+  useEffect(() => { const mq = window.matchMedia('(max-width: 768px)'); const on = () => setIsMobileNav(mq.matches); mq.addEventListener?.('change', on); return () => mq.removeEventListener?.('change', on); }, []);
   const [hasUnreadChangelog, setHasUnreadChangelog] = useState(false);
   const { t } = useI18n();
   const { can, isAdmin: isEffectiveAdmin } = usePermissions();

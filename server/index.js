@@ -143,7 +143,10 @@ app.use(cors({
         return callback(null, true);
       }
     } catch { /* malformed origin header */ }
-    callback(new Error('Not allowed by CORS'));
+    // Disallowed origin: simply omit CORS headers instead of erroring.
+    // A thrown error turned every cross-origin probe (even static /)
+    // into a 500 and polluted error monitoring.
+    callback(null, false);
   },
   credentials: true,
 }));
@@ -7173,7 +7176,9 @@ app.use(BASE_PATH, (req, res, next) => {
   const kind = classifySpaPath(req.path, BASE_PATH);
   if (kind === 'api') return next();
   if (kind === 'asset') return res.status(404).send('missing asset');
+  if (kind === 'file') return res.status(404).send('not found');
   if (!['GET', 'HEAD'].includes(req.method)) return next();
+  res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
   res.sendFile(path.join(__dirname, '..', 'client', 'dist', 'index.html'));
 });
 

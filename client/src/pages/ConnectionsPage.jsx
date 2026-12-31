@@ -1,5 +1,6 @@
 /* Author: Praveen Kumar Jayswal */
 import React, { useState, useEffect, useRef } from 'react';
+import { safeHref } from '../utils/safeUrl';
 import { api, csrfHeaders, API_BASE } from '../api/client';
 import { useToast } from '../components/Toast';
 import { useConfirm } from '../components/ConfirmDialog';
@@ -586,7 +587,7 @@ export default function ConnectionsPage() {
                             {s.result.results.map(r => (
                               <div key={r.platform} style={{ marginBottom: 4 }}>
                                 {isSafeHttpUrl(r.intent_url) ? (
-                                  <a href={r.intent_url} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--accent)', fontSize: 11 }}>
+                                  <a href={safeHref(r.intent_url)} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--accent)', fontSize: 11 }}>
                                     {r.platform} →
                                   </a>
                                 ) : (
@@ -639,7 +640,7 @@ export default function ConnectionsPage() {
           )}
           {setupModal.setup_url && isSafeHttpUrl(setupModal.setup_url) && (
             <p style={{ fontSize: 13 }}>
-              <a href={setupModal.setup_url} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--accent)' }}>
+              <a href={safeHref(setupModal.setup_url)} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--accent)' }}>
                 {t('connections.setup_open_console', { platform: setupModal.label })} →
               </a>
             </p>

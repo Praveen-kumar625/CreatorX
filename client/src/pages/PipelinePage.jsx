@@ -1,5 +1,6 @@
 /* Author: Praveen Kumar Jayswal */
 import React, { useState, useEffect, useCallback } from 'react';
+import { safeHref } from '../utils/safeUrl';
 import { api, toastApiError } from '../api/client';
 import { useCampaign } from '../CampaignContext';
 import { useWorkspace } from '../WorkspaceContext';
@@ -592,7 +593,7 @@ export default function PipelinePage() {
                     {(selectedDiscovery.results || []).map(r => (
                       <tr key={r.id}>
                         <td>
-                          <a href={r.channel_url} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--accent)', fontWeight: '500' }}>
+                          <a href={safeHref(r.channel_url)} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--accent)', fontWeight: '500' }}>
                             {r.channel_name}
                           </a>
                         </td>
@@ -643,7 +644,9 @@ function EmailReviewModal({ job, onApprove, onReject, onClose, loading }) {
       setSaving(false);
       return;
     }
-    onApprove({ ...job, email_to: emailTo, email_subject: subject, email_body: body });
+    try { await onApprove({ ...job, email_to: emailTo, email_subject: subject, email_body: body }); }
+    catch (e) { toast.error(e.message); }
+    finally { setSaving(false); }
   };
 
   return (

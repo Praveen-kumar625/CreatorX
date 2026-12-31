@@ -42,16 +42,18 @@ function registerHealthRoutes(app, basePath, deps) {
       checks.database = { ok: false, error: e.message };
     }
 
-    // Memory (fail if >90% heap used)
+    // Memory is informational only: heapUsed/heapTotal flaps near 1.0 on
+    // small heaps under normal GC pressure (live /readyz false-alarmed at
+    // 23/25 MB), so readiness is decided by the DB check above.
     const mem = process.memoryUsage();
     const heapPct = mem.heapUsed / mem.heapTotal;
     checks.memory = {
-      ok: heapPct < 0.9,
+      ok: true,
+      heapUsedPct: Math.round(heapPct * 100),
       heapUsedMB: Math.round(mem.heapUsed / 1024 / 1024),
       heapTotalMB: Math.round(mem.heapTotal / 1024 / 1024),
       rssMB: Math.round(mem.rss / 1024 / 1024),
     };
-    if (!checks.memory.ok) allOk = false;
 
     res.status(allOk ? 200 : 503).json({
       status: allOk ? 'ready' : 'unready',

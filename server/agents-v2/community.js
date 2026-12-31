@@ -200,7 +200,7 @@ module.exports = {
     if (!llm.isConfigured()) throw Object.assign(new Error(llm.SETUP_MESSAGE), { code: 'LLM_NOT_CONFIGURED' });
     const db = ctx.db;
     if (!db) throw new Error('Community classify requires a db ctx');
-    const limit = input.limit || 20;
+    const limit = Math.min(Math.max(parseInt(input.limit) || 20, 1), 100);
     const { rows } = await db.query(
       "SELECT id, text FROM inbox_messages WHERE workspace_id = ? AND sentiment IS NULL AND status = 'open' LIMIT ?",
       [ctx.workspaceId, limit]

@@ -26,7 +26,8 @@ const PLAIN_NUMBER_RE = /^[+-]?\d+(\.\d+)?$/;
 
 function neutralizeFormula(str) {
   if (!str) return str;
-  if (!FORMULA_TRIGGERS.includes(str[0])) return str;
+  const trimmed = str.replace(/^[ \t\r\n]+/, '');
+  if (!FORMULA_TRIGGERS.includes(str[0]) && !FORMULA_TRIGGERS.includes(trimmed[0])) return str;
   if (PLAIN_NUMBER_RE.test(str)) return str;
   return `'${str}`;
 }

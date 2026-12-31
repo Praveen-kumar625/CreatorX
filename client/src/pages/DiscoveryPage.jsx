@@ -1,5 +1,6 @@
 /* Author: Praveen Kumar Jayswal */
 import React, { useState, useEffect, useRef } from 'react';
+import { safeHref } from '../utils/safeUrl';
 import { api } from '../api/client';
 import { useToast } from '../components/Toast';
 import { useI18n, enumLabel } from '../i18n';
@@ -323,7 +324,7 @@ export default function DiscoveryPage() {
                       ) : null}
                     </td>
                     <td>
-                      <a href={r.profile_url || r.channel_url || '#'} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--accent)' }}>
+                      <a href={safeHref(r.profile_url || r.channel_url || '#')} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--accent)' }}>
                         {r.display_name || r.channel_name || r.username}
                       </a>
                     </td>

@@ -1,5 +1,6 @@
 /* Author: Praveen Kumar Jayswal */
 import React, { useState, useEffect, useRef } from 'react';
+import { safeHref } from '../utils/safeUrl';
 import { api } from '../api/client';
 import { useToast } from '../components/Toast';
 import { useConfirm } from '../components/ConfirmDialog';
@@ -306,7 +307,6 @@ export default function ContentStudio() {
         src.close();
         if (srcRef.current === src) srcRef.current = null;
         if (pollRef.current) clearInterval(pollRef.current);
-      genRef.current++;
         let tries = 0;
         pollRef.current = setInterval(async () => {
           if (gen !== genRef.current) { clearInterval(pollRef.current); pollRef.current = null; return; }
@@ -668,7 +668,7 @@ export default function ContentStudio() {
                 {isSafeImageUrl(currentOutput.url) ? (
                   <a
                     className="btn btn-secondary btn-sm"
-                    href={currentOutput.url}
+                    href={safeHref(currentOutput.url)}
                     target="_blank"
                     rel="noopener noreferrer"
                     download
@@ -794,7 +794,7 @@ export default function ContentStudio() {
                       {isSafeHttpUrl(r.intent_url) ? (
                       <a
                         className="btn btn-primary btn-sm"
-                        href={r.intent_url}
+                        href={safeHref(r.intent_url)}
                         target="_blank"
                         rel="noopener noreferrer"
                         style={{ flex: 1, textAlign: 'center', textDecoration: 'none' }}
@@ -841,7 +841,7 @@ export default function ContentStudio() {
                   {can('content.delete') && <button className="btn-icon" onClick={() => handleDelete(p.id)} style={{ padding: 4 }} aria-label={t('common.delete')} title={t('common.delete')}>🗑</button>}
                 </div>
                 {p.type === 'image' && p.body && isSafeImageSrc(p.body) ? (
-                  <a href={p.body} target="_blank" rel="noopener noreferrer">
+                  <a href={safeHref(p.body)} target="_blank" rel="noopener noreferrer">
                     <img
                       src={p.body}
                       alt={p.title || 'Image'} loading="lazy" decoding="async"

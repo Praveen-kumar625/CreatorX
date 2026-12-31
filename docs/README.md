@@ -3,7 +3,7 @@
 > Author: Praveen Kumar Jayswal. Evidence: repository main `2c75507`, inspected 29 Dec 2026. Claims marked Verified / Inferred / Unknown.
 
 
-CreatorX is a creator-campaign workspace: discovery, KOL database, campaigns, pipeline/outreach, content, analytics and ROI in Indian Rupees. Live: https://creatorx-m1zk.onrender.com/ · Demo: https://youtu.be/xhrMS3SwgCA · Source: https://github.com/Praveen-kumar625/CreatorX
+CreatorX is a creator-campaign workspace: discovery, KOL database, campaigns, pipeline/outreach, content, analytics and ROI in Indian Rupees. Live: https://creatorx-m1zk.onrender.com/ · Demo: https://youtu.be/sm-drCAv01U · Source: https://github.com/Praveen-kumar625/CreatorX
 
 ## Start by reader
 - **New developer:** [Overview](PROJECT_OVERVIEW.md) → [Installation](01-getting-started/INSTALLATION.md) → [Login details](01-getting-started/LOGIN_DETAILS.md)

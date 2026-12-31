@@ -166,7 +166,7 @@ export default function AuthPage() {
             </FormField>
 
             {error && (
-              <div className="auth-error">
+              <div className="auth-error" role="alert">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="16" height="16"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>
                 {error}
               </div>
@@ -187,25 +187,33 @@ export default function AuthPage() {
             <div style={{ flex: 1, height: 1, background: 'var(--border)' }} />
           </div>
 
-          <a
-            href="#/signup"
-            className="btn btn-secondary auth-submit"
-            style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', textAlign: 'center', textDecoration: 'none' }}
-          >
-            {t('auth.have_invite_code_btn')}
-          </a>
-
-          {registrationOpen && !setupRequired && (
-            <p style={{ fontSize: 13, textAlign: 'center', marginTop: 16 }}>
+          {registrationOpen && !setupRequired && mode === 'login' && (
+            <button
+              type="button"
+              onClick={() => { setMode('register'); setError(''); }}
+              className="btn btn-primary auth-submit"
+              style={{ width: '100%' }}
+            >
+              New here? Create account
+            </button>
+          )}
+          {registrationOpen && !setupRequired && mode === 'register' && (
+            <p style={{ fontSize: 13, textAlign: 'center' }}>
               <button
                 type="button"
-                onClick={() => { setMode(mode === 'register' ? 'login' : 'register'); setError(''); }}
+                onClick={() => { setMode('login'); setError(''); }}
                 style={{ background: 'none', border: 'none', color: 'var(--accent)', cursor: 'pointer', fontSize: 13 }}
               >
-                {mode === 'register' ? 'Already have an account? Sign in' : 'New here? Create an account'}
+                Already have an account? Sign in
               </button>
             </p>
           )}
+          <p style={{ fontSize: 12, textAlign: 'center', marginTop: 12 }}>
+            <a href="#/signup" style={{ color: 'var(--text-muted)' }}>
+              Have an invite code? Use it here (optional)
+            </a>
+          </p>
+
           {!registrationOpen && (
             <div className="auth-footer">
               <p style={{ fontSize: 12, color: 'var(--text-muted)', textAlign: 'center', marginTop: 12 }}>

@@ -75,7 +75,7 @@ module.exports = {
     if (!input?.campaign_id) throw new Error('campaign_id is required');
 
     const minScore = input.min_ai_score ?? 50;
-    const maxDrafts = Math.min(input.max_drafts ?? 10, 100);
+    const maxDrafts = Math.min(Math.max(parseInt(input.max_drafts) || 10, 1), 100);
     const onlyMissing = input.only_missing !== false;
 
     ctx.emit('progress', { step: 'loading', message: `Loading campaign ${input.campaign_id}...` });

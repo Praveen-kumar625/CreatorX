@@ -107,7 +107,7 @@ export default function InviteCodesPage() {
   }
 
   function handleCopy(code) {
-    navigator.clipboard?.writeText(code).then(
+    navigator.clipboard?.writeText(code)?.then(
       () => toast.success(t('invite_codes.copied')),
       () => toast.error(t('common.copy_failed'))
     );

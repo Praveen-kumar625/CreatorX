@@ -24,3 +24,6 @@ export function isSafeImageSrc(url) {
   if (url.startsWith('blob:')) return true;
   return isSafeHttpUrl(url);
 }
+
+// href value for stored/agent URLs: undefined (inert anchor) when unsafe.
+export function safeHref(url) { return isSafeHttpUrl(url) ? url : undefined; }

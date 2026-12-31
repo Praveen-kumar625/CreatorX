@@ -1,5 +1,6 @@
 /* Author: Praveen Kumar Jayswal */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { safeHref } from '../utils/safeUrl';
 import { api, toastApiError } from '../api/client';
 import { useCampaign } from '../CampaignContext';
 import { useAuth } from '../AuthContext';
@@ -359,7 +360,7 @@ export default function MarketplacePage() {
                   {c.profile_url && !c.is_sample && (
                     <a
                       className="btn btn-secondary btn-sm"
-                      href={c.profile_url}
+                      href={safeHref(c.profile_url)}
                       target="_blank"
                       rel="noopener noreferrer"
                       style={{ textDecoration: 'none' }}

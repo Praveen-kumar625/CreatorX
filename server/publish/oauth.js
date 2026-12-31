@@ -866,12 +866,12 @@ async function publishWordPress(creds, { text, title, tags }) {
 // the cases the content-text agent actually produces.
 function markdownToHtml(md) {
   if (!md) return '';
-  let html = md;
+  let html = escapeHtml(md);
   // Code fences first so we don't process their content.
   html = html.replace(/```([^\n]*)\n([\s\S]*?)```/g, (_, lang, code) =>
-    `<pre><code class="language-${(lang || '').trim()}">${escapeHtml(code)}</code></pre>`);
+    `<pre><code class="language-${(lang || '').trim().replace(/[^a-zA-Z0-9_-]/g, '')}">${code}</code></pre>`);
   // Inline code
-  html = html.replace(/`([^`]+)`/g, (_, c) => `<code>${escapeHtml(c)}</code>`);
+  html = html.replace(/`([^`]+)`/g, (_, c) => `<code>${c}</code>`);
   // Headings
   html = html.replace(/^### (.+)$/gm, '<h3>$1</h3>')
     .replace(/^## (.+)$/gm, '<h2>$1</h2>')
@@ -880,7 +880,7 @@ function markdownToHtml(md) {
   html = html.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
     .replace(/\*([^*]+)\*/g, '<em>$1</em>');
   // Links
-  html = html.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2">$1</a>');
+  html = html.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (m, text, url) => /^https?:\/\//i.test(url) ? `<a href="${url.replace(/"/g, '&quot;')}">${text}</a>` : text);
   // Paragraphs: split on blank lines
   html = html.split(/\n\n+/).map(block => {
     if (/^<(h\d|pre|ul|ol|blockquote)/.test(block)) return block;

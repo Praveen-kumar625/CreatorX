@@ -104,7 +104,7 @@ export default function AcceptInvitePage() {
             <div className="auth-logo"><BrandMark size="lg" /><h1>CreatorX</h1></div>
           </div>
           <div className="auth-card">
-            <div className="auth-error">
+            <div className="auth-error" role="alert">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="16" height="16"><circle cx="12" cy="12" r="10" /><line x1="15" y1="9" x2="9" y2="15" /><line x1="9" y1="9" x2="15" y2="15" /></svg>
               {loadError}
             </div>
@@ -155,7 +155,7 @@ export default function AcceptInvitePage() {
             </div>
 
             {submitError && (
-              <div className="auth-error">
+              <div className="auth-error" role="alert">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="16" height="16"><circle cx="12" cy="12" r="10" /><line x1="15" y1="9" x2="9" y2="15" /><line x1="9" y1="9" x2="15" y2="15" /></svg>
                 {submitError}
               </div>

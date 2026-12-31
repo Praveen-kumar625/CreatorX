@@ -1,5 +1,6 @@
 /* Author: Praveen Kumar Jayswal */
 import React, { useState, useEffect, useRef } from 'react';
+import { safeHref } from '../utils/safeUrl';
 import { formatINR } from '../utils/currency';
 import { api, toastApiError } from '../api/client';
 import { useCampaign } from '../CampaignContext';
@@ -385,7 +386,7 @@ export default function ContactModule() {
                 {contact.content_url && (
                   <div style={{ marginBottom: '8px', fontSize: '13px' }}>
                     <span style={{ color: 'var(--text-secondary)' }}>{t('contacts.content_url_label')}</span>
-                    <a href={contact.content_url} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--accent)' }}>{contact.content_url}</a>
+                    <a href={safeHref(contact.content_url)} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--accent)' }}>{contact.content_url}</a>
                   </div>
                 )}
 
