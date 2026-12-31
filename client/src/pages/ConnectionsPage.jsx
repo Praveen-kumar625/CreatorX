@@ -25,6 +25,12 @@ export default function ConnectionsPage() {
   const [apiKeyValues, setApiKeyValues] = useState({});
   const [apiKeyErrors, setApiKeyErrors] = useState({});
   const [apiKeySaving, setApiKeySaving] = useState(false);
+  const [setupModal, setSetupModal] = useState(null); // oauth platform obj or null
+  const [setupValues, setSetupValues] = useState({ client_id: '', client_secret: '' });
+  const [setupSaving, setSetupSaving] = useState(false);
+  const [ytKey, setYtKey] = useState(null);
+  const [ytKeyValue, setYtKeyValue] = useState('');
+  const [ytKeySaving, setYtKeySaving] = useState(false);
   const [mailboxEditor, setMailboxEditor] = useState(null); // null | 'new' | mailbox row
   const [loadError, setLoadError] = useState(null);
   const toast = useToast();
@@ -66,11 +72,12 @@ export default function ConnectionsPage() {
     // overlap; a slower earlier load must not overwrite a newer one.
     const seq = ++loadSeqRef.current;
     try {
-      const [p, s, m, g] = await Promise.all([
+      const [p, s, m, g, dk] = await Promise.all([
         api.listPublishPlatforms(),
         api.listScheduledPublishes({ limit: 50 }),
         api.listMailboxes().catch(() => ({ items: [], envFallback: null })),
         api.getGmailOAuthStatus().catch(() => ({ configured: false })),
+        (api.getDataApiKeys ? api.getDataApiKeys() : Promise.resolve({ keys: {} })).catch(() => ({ keys: {} })),
       ]);
       if (seq !== loadSeqRef.current) return null;
       const platformList = Array.isArray(p.platforms) ? p.platforms : [];
@@ -79,6 +86,7 @@ export default function ConnectionsPage() {
       setMailboxes(Array.isArray(m.items) ? m.items : []);
       setEnvFallback(m.envFallback || null);
       setGmailConfigured(!!g.configured);
+      setYtKey(dk.keys?.youtube || null);
       setLoadError(null);
       setLoading(false);
       return platformList;
@@ -259,6 +267,73 @@ export default function ConnectionsPage() {
     setApiKeySaving(false);
   }
 
+
+  function openSetup(p) {
+    setSetupValues({ client_id: '', client_secret: '' });
+    setSetupModal(p);
+  }
+
+  async function handleSetupSubmit() {
+    if (!setupModal || !claimBusy('oauth-setup')) return;
+    const client_id = setupValues.client_id.trim();
+    const client_secret = setupValues.client_secret.trim();
+    if (!client_id || !client_secret) {
+      releaseBusy('oauth-setup');
+      toast.error(t('connections.field_required', { label: !client_id ? t('connections.setup_client_id') : t('connections.setup_client_secret') }));
+      return;
+    }
+    setSetupSaving(true);
+    try {
+      await api.saveOAuthCredentials(setupModal.id, { client_id, client_secret });
+      toast.success(t('connections.setup_saved', { platform: setupModal.label }));
+      setSetupModal(null);
+      setSetupValues({ client_id: '', client_secret: '' });
+      loadAll();
+    } catch (e) { toast.error(e.message); }
+    releaseBusy('oauth-setup');
+    setSetupSaving(false);
+  }
+
+  async function handleRemoveSetup(p) {
+    const ok = await confirmDialog(t('connections.setup_remove_confirm', { platform: p.label }), { title: t('connections.setup_remove'), danger: true });
+    if (!ok) return;
+    try {
+      await api.deleteOAuthCredentials(p.id);
+      toast.success(t('connections.setup_removed', { platform: p.label }));
+      loadAll();
+    } catch (e) { toast.error(e.message); }
+  }
+
+  async function copyText(text) {
+    try {
+      await navigator.clipboard.writeText(text);
+      toast.success(t('connections.setup_copied'));
+    } catch { /* clipboard unavailable — user can select the readonly field */ }
+  }
+
+
+  async function handleSaveYtKey() {
+    const key = ytKeyValue.trim();
+    if (!key || !claimBusy('yt-key')) return;
+    setYtKeySaving(true);
+    try {
+      await api.saveDataApiKey('youtube', key);
+      toast.success(t('connections.yt_key_saved'));
+      setYtKeyValue('');
+      loadAll();
+    } catch (e) { toast.error(e.message); }
+    releaseBusy('yt-key');
+    setYtKeySaving(false);
+  }
+
+  async function handleRemoveYtKey() {
+    try {
+      await api.deleteDataApiKey('youtube');
+      toast.success(t('connections.yt_key_removed'));
+      loadAll();
+    } catch (e) { toast.error(e.message); }
+  }
+
   async function handleCancelSchedule(id) {
     const ok = await confirmDialog(t('connections.cancel_prompt'), { title: t('connections.cancel_title') });
     if (!ok) return;
@@ -294,8 +369,11 @@ export default function ConnectionsPage() {
           <div style={{ display: 'flex', gap: 6 }}>
             <button
               className="btn btn-secondary btn-sm"
-              onClick={handleConnectGmail}
-              disabled={!gmailConfigured}
+              onClick={() => {
+                if (gmailConfigured) { handleConnectGmail(); return; }
+                const gmail = platforms.find(x => x.id === 'gmail');
+                if (gmail) openSetup(gmail);
+              }}
               title={gmailConfigured ? '' : t('connections.mailbox_gmail_unconfigured')}
             >
               {gmailConfigured ? `✉️ ${t('connections.mailbox_gmail_connect')}` : `✉️ ${t('connections.mailbox_gmail_connect_needs_setup')}`}
@@ -354,6 +432,45 @@ export default function ConnectionsPage() {
         )}
       </div>
 
+
+      {/* YouTube Data API key (BYOK) — powers Pipeline + Discovery */}
+      <div className="card" style={{ marginBottom: 16 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, flexWrap: 'wrap', gap: 8 }}>
+          <h3 style={{ margin: 0 }}>{t('connections.yt_key_title')}</h3>
+          {ytKey?.configured ? (
+            <span className="badge badge-green" style={{ fontSize: 10 }}>
+              {ytKey.configured_source === 'workspace' ? t('connections.yt_key_yours', { hint: ytKey.hint || '' }) : t('connections.yt_key_env')}
+            </span>
+          ) : (
+            <span className="badge badge-orange" style={{ fontSize: 10 }}>{t('connections.yt_key_none')}</span>
+          )}
+        </div>
+        <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 0 }}>
+          {t('connections.yt_key_hint')}{' '}
+          <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener noreferrer" style={{ color: 'var(--accent)' }}>
+            {t('connections.yt_key_open')} →
+          </a>
+        </p>
+        {can('connection.manage') && (
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <input
+              className="form-input" type="password" name="youtube_api_key"
+              autoComplete="new-password" autoCapitalize="off" spellCheck={false}
+              placeholder={t('connections.yt_key_placeholder')}
+              value={ytKeyValue}
+              onChange={e => setYtKeyValue(e.target.value)}
+              style={{ flex: '1 1 220px', minWidth: 0 }}
+            />
+            <button className="btn btn-primary btn-sm" onClick={handleSaveYtKey} disabled={ytKeySaving || !ytKeyValue.trim()}>
+              {t('connections.yt_key_save')}
+            </button>
+            {ytKey?.configured_source === 'workspace' && (
+              <button className="btn btn-secondary btn-sm" onClick={handleRemoveYtKey}>{t('connections.yt_key_remove')}</button>
+            )}
+          </div>
+        )}
+      </div>
+
       {/* Platforms */}
       <div className="card">
         <h3 style={{ marginBottom: 14 }}>{t('connections.platforms')}</h3>
@@ -383,18 +500,44 @@ export default function ConnectionsPage() {
                     </div>
                     {can('connection.manage') && <button className="btn btn-secondary btn-sm" onClick={() => handleDisconnect(p.id)}>{t('connections.disconnect')}</button>}
                   </>
-                ) : p.configured && can('connection.manage') ? (
-                  <button className="btn btn-primary btn-sm" onClick={() => handleConnect(p.id)}>
-                    {t('connections.connect_cta', { platform: p.label })}
-                  </button>
-                ) : p.configured ? (
-                  <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                    {t('connections.admin_setup')}
-                  </div>
                 ) : (
-                  <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                    {t('connections.admin_setup')}
-                  </div>
+                  <>
+                    {p.kind === 'oauth' && p.configured && (
+                      <div style={{ fontSize: 11, color: 'var(--text-muted)', marginBottom: 8 }}>
+                        {p.configured_source === 'workspace'
+                          ? t('connections.setup_your_app', { hint: p.client_id_hint || '' })
+                          : t('connections.setup_env_app')}
+                      </div>
+                    )}
+                    {!p.configured && (
+                      <div style={{ fontSize: 11, color: 'var(--text-muted)', marginBottom: 8 }}>
+                        {t('connections.admin_setup')}
+                      </div>
+                    )}
+                    {can('connection.manage') && (
+                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                        {p.configured ? (
+                          <button className="btn btn-primary btn-sm" onClick={() => handleConnect(p.id)}>
+                            {t('connections.connect_cta', { platform: p.label })}
+                          </button>
+                        ) : p.kind === 'oauth' ? (
+                          <button className="btn btn-primary btn-sm" onClick={() => openSetup(p)}>
+                            {t('connections.setup_cta', { platform: p.label })}
+                          </button>
+                        ) : null}
+                        {p.kind === 'oauth' && p.configured && (
+                          <button className="btn btn-secondary btn-sm" onClick={() => openSetup(p)}>
+                            {t('connections.setup_edit')}
+                          </button>
+                        )}
+                        {p.kind === 'oauth' && p.has_workspace_credentials && (
+                          <button className="btn btn-secondary btn-sm" onClick={() => handleRemoveSetup(p)}>
+                            {t('connections.setup_remove')}
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </>
                 )}
               </div>
             ))}
@@ -474,6 +617,74 @@ export default function ConnectionsPage() {
           onSave={handleSaveMailbox}
           t={t}
         />
+      )}
+
+
+      {setupModal && (
+        <Modal
+          onClose={() => { if (!setupSaving) setSetupModal(null); }}
+          labelledBy="connections-oauth-setup-title"
+          overlayClassName=""
+          overlayStyle={{
+            position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', zIndex: 100,
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+          }}
+          className="card"
+          style={{ maxWidth: 520, width: '92%', padding: 24, maxHeight: '88vh', overflowY: 'auto' }}
+        >
+          <h3 id="connections-oauth-setup-title" style={{ marginTop: 0 }}>{t('connections.setup_title', { platform: setupModal.label })}</h3>
+          <p style={{ color: 'var(--text-secondary)', fontSize: 13 }}>{t('connections.setup_intro')}</p>
+          {setupModal.setup_steps && (
+            <p style={{ color: 'var(--text-secondary)', fontSize: 13 }}>{setupModal.setup_steps}</p>
+          )}
+          {setupModal.setup_url && isSafeHttpUrl(setupModal.setup_url) && (
+            <p style={{ fontSize: 13 }}>
+              <a href={setupModal.setup_url} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--accent)' }}>
+                {t('connections.setup_open_console', { platform: setupModal.label })} →
+              </a>
+            </p>
+          )}
+          {setupModal.redirect_uri && (
+            <FormField label={t('connections.setup_redirect_label')} style={{ marginBottom: 12 }}>
+              <div style={{ display: 'flex', gap: 6 }}>
+                <input className="form-input" readOnly value={setupModal.redirect_uri} onFocus={e => e.target.select()} style={{ flex: 1, fontSize: 12 }} />
+                <button type="button" className="btn btn-secondary btn-sm" onClick={() => copyText(setupModal.redirect_uri)}>{t('connections.setup_copy')}</button>
+              </div>
+            </FormField>
+          )}
+          {setupModal.id === 'gmail' && (
+            <FormField label={t('connections.setup_redirect_gmail_label')} style={{ marginBottom: 12 }}>
+              <div style={{ display: 'flex', gap: 6 }}>
+                <input className="form-input" readOnly value={`${window.location.origin}/api/mailboxes/oauth/gmail/callback`} onFocus={e => e.target.select()} style={{ flex: 1, fontSize: 12 }} />
+                <button type="button" className="btn btn-secondary btn-sm" onClick={() => copyText(`${window.location.origin}/api/mailboxes/oauth/gmail/callback`)}>{t('connections.setup_copy')}</button>
+              </div>
+            </FormField>
+          )}
+          <form noValidate onSubmit={e => { e.preventDefault(); handleSetupSubmit(); }}>
+            <FormField label={t('connections.setup_client_id')} required style={{ marginBottom: 12 }}>
+              <input
+                className="form-input" style={{ width: '100%' }}
+                name="client_id" autoComplete="off" autoCapitalize="off" spellCheck={false}
+                value={setupValues.client_id}
+                onChange={e => setSetupValues(v => ({ ...v, client_id: e.target.value }))}
+              />
+            </FormField>
+            <FormField label={t('connections.setup_client_secret')} hint={t('connections.setup_secret_help')} required style={{ marginBottom: 12 }}>
+              <input
+                className="form-input" style={{ width: '100%' }}
+                type="password" name="client_secret" autoComplete="new-password" autoCapitalize="off" spellCheck={false}
+                value={setupValues.client_secret}
+                onChange={e => setSetupValues(v => ({ ...v, client_secret: e.target.value }))}
+              />
+            </FormField>
+            <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 16 }}>
+              <button type="button" className="btn btn-secondary" onClick={() => setSetupModal(null)} disabled={setupSaving}>{t('common.cancel')}</button>
+              <button type="submit" className="btn btn-primary" disabled={setupSaving}>
+                {setupSaving ? t('connections.setup_saving') : t('connections.setup_save')}
+              </button>
+            </div>
+          </form>
+        </Modal>
       )}
 
       {apiKeyModal && (

@@ -1542,7 +1542,8 @@ app.post(`${BASE_PATH}/api/campaigns/:campaignId/kols/collect`, rbac.requirePerm
     const criteria = JSON.parse(campaign.filter_criteria || '{}');
     const keywords = req.body.keywords || criteria.categories || campaign.description || 'gaming';
 
-    const useRealAPI = !!YOUTUBE_API_KEY && (platforms.length === 0 || platforms.includes('youtube'));
+    const ytKey = await oauthClientCreds.getDataApiKey(queryOne, req.workspace.id, 'youtube').catch(() => null);
+    const useRealAPI = !!ytKey && (platforms.length === 0 || platforms.includes('youtube'));
     let collectedKols = [];
     let source = 'demo';
 
@@ -1553,6 +1554,7 @@ app.post(`${BASE_PATH}/api/campaigns/:campaignId/kols/collect`, rbac.requirePerm
         keywords: Array.isArray(keywords) ? keywords.join(', ') : keywords,
         minSubscribers: criteria.min_followers || 5000,
         maxResults: target,
+        youtubeApiKey: ytKey?.key,
       }).catch(err => {
         console.error('[collect] Discovery failed, falling back to demo:', err.message);
         return null;
@@ -2670,10 +2672,11 @@ app.get(`${BASE_PATH}/api/quota/apify`, authMiddleware, requirePlatformAdmin, (r
 // Discovery platform availability — tells the UI which platform checkboxes
 // are usable so it can disable + label the rest. Computed from the same
 // env-var checks the discovery worker uses, so this is the source of truth.
-app.get(`${BASE_PATH}/api/discovery/platforms`, rbac.requirePermission('data.read'), (req, res) => {
+app.get(`${BASE_PATH}/api/discovery/platforms`, rbac.requirePermission('data.read'), async (req, res) => {
+  const ytKey = await oauthClientCreds.getDataApiKey(queryOne, req.workspace.id, 'youtube').catch(() => null);
   res.json({
     platforms: [
-      { id: 'youtube', configured: !!process.env.YOUTUBE_API_KEY, requires: 'YOUTUBE_API_KEY' },
+      { id: 'youtube', configured: !!ytKey, requires: 'YouTube Data API key (add it in Connections)' },
       { id: 'instagram', configured: apify.isConfigured(), requires: 'APIFY_TOKEN' },
       { id: 'tiktok', configured: apify.isConfigured(), requires: 'APIFY_TOKEN' },
     ],
@@ -3304,6 +3307,8 @@ app.post(`${BASE_PATH}/api/util/fetch-as-data-url`, rbac.requirePermission('cont
 // ==================== Platform OAuth Connections ====================
 
 const publishOauth = require('./publish/oauth');
+const oauthClientCreds = require('./oauth-client-credentials');
+const { validateProfileUrl } = require('./profile-url');
 
 // oauth_states rows were only ever deleted on a *successful* callback, so
 // every abandoned or failed authorize flow left a row behind forever — an
@@ -3333,10 +3338,22 @@ async function sweepExpiredOauthStates() {
   }
 }
 
+
+// Redirect URI base for OAuth: explicit OAUTH_CALLBACK_BASE wins; otherwise
+// the origin the user is actually on, so BYOK setup works on the live
+// deployment without env changes. The setup UI shows this exact URI to
+// register in the provider console.
+function oauthCallbackBase(req) {
+  if (process.env.OAUTH_CALLBACK_BASE) return process.env.OAUTH_CALLBACK_BASE.replace(/\/$/, '');
+  return `${req.protocol}://${req.get('host')}`;
+}
+
 // List available platforms + their configured/connected state for this workspace
 app.get(`${BASE_PATH}/api/publish/platforms`, rbac.requirePermission('data.read'), async (req, res) => {
   try {
-    const providers = publishOauth.listProviders();
+    const credKeys = await oauthClientCreds.configuredCredKeys(query, req.workspace.id).catch(() => new Set());
+    const hints = await oauthClientCreds.maskedHints(query, req.workspace.id).catch(() => ({}));
+    const providers = publishOauth.listProviders(credKeys);
     const s = scoped(req.workspace.id);
     const existing = await s.query(
       'SELECT * FROM platform_connections WHERE workspace_id = ?',
@@ -3355,6 +3372,8 @@ app.get(`${BASE_PATH}/api/publish/platforms`, rbac.requirePermission('data.read'
     res.json({
       platforms: providers.map(p => ({
         ...p,
+        client_id_hint: hints[publishOauth.credKeyFor(p.id)] || null,
+        redirect_uri: p.kind === 'oauth' ? `${oauthCallbackBase(req)}${BASE_PATH}/api/publish/oauth/${p.id}/callback` : null,
         connection: connectedMap[p.id] || null,
       })),
     });
@@ -3363,17 +3382,96 @@ app.get(`${BASE_PATH}/api/publish/platforms`, rbac.requirePermission('data.read'
   }
 });
 
+
+// BYOK OAuth client credentials: workspace admin pastes their own app
+// Client ID + Secret. Stored encrypted, never returned (masked hint only),
+// never logged. Instagram + Facebook share one Meta credential.
+app.post(`${BASE_PATH}/api/publish/oauth/:provider/credentials`, rbac.requirePermission('connection.manage'), async (req, res) => {
+  try {
+    const provider = publishOauth.getProvider(req.params.provider);
+    if (!provider) return res.status(404).json({ error: 'Unknown provider' });
+    if (provider.kind !== 'oauth') return res.status(400).json({ error: 'This platform uses an API key, not OAuth client credentials' });
+    const v = oauthClientCreds.validateCredentials(req.body || {});
+    if (v.error) return res.status(400).json({ error: v.error });
+    const saved = await oauthClientCreds.saveWorkspaceCredentials(exec, queryOne, {
+      workspaceId: req.workspace.id,
+      providerName: provider.id,
+      clientId: v.clientId,
+      clientSecret: v.clientSecret,
+      userId: req.user.id,
+      uuid: uuidv4,
+    });
+    res.json({ success: true, provider: provider.id, configured: true, configured_source: 'workspace', client_id_hint: saved.client_id_hint });
+  } catch (e) {
+    res.status(500).json({ error: safeError(e) });
+  }
+});
+
+app.delete(`${BASE_PATH}/api/publish/oauth/:provider/credentials`, rbac.requirePermission('connection.manage'), async (req, res) => {
+  try {
+    const provider = publishOauth.getProvider(req.params.provider);
+    if (!provider) return res.status(404).json({ error: 'Unknown provider' });
+    const removed = await oauthClientCreds.deleteWorkspaceCredentials(exec, req.workspace.id, provider.id);
+    if (!removed) return res.status(404).json({ error: 'No workspace credentials saved for this platform' });
+    res.json({ success: true, provider: provider.id });
+  } catch (e) {
+    res.status(500).json({ error: safeError(e) });
+  }
+});
+
+
+// BYOK data API keys (YouTube Data API v3): workspace key stored encrypted,
+// masked hint only in responses, env var remains a fallback.
+app.get(`${BASE_PATH}/api/connections/data-keys`, rbac.requirePermission('data.read'), async (req, res) => {
+  try {
+    const out = {};
+    for (const name of Object.keys(oauthClientCreds.DATA_API_KEYS)) {
+      const found = await oauthClientCreds.getDataApiKey(queryOne, req.workspace.id, name).catch(() => null);
+      out[name] = {
+        configured: !!found,
+        configured_source: found ? found.source : null,
+        hint: found && found.source === 'workspace' ? oauthClientCreds.maskClientId(found.key) : null,
+      };
+    }
+    res.json({ keys: out });
+  } catch (e) { res.status(500).json({ error: safeError(e) }); }
+});
+
+app.post(`${BASE_PATH}/api/connections/data-keys/:name`, rbac.requirePermission('connection.manage'), async (req, res) => {
+  try {
+    if (!oauthClientCreds.DATA_API_KEYS[req.params.name]) return res.status(404).json({ error: 'Unknown data API key' });
+    const v = oauthClientCreds.validateDataApiKey(req.body?.api_key ?? req.body?.key);
+    if (v.error) return res.status(400).json({ error: v.error });
+    const saved = await oauthClientCreds.saveDataApiKey(exec, queryOne, {
+      workspaceId: req.workspace.id, name: req.params.name, key: v.key, userId: req.user.id, uuid: uuidv4,
+    });
+    res.json({ success: true, name: req.params.name, configured: true, configured_source: 'workspace', hint: saved.hint });
+  } catch (e) { res.status(500).json({ error: safeError(e) }); }
+});
+
+app.delete(`${BASE_PATH}/api/connections/data-keys/:name`, rbac.requirePermission('connection.manage'), async (req, res) => {
+  try {
+    if (!oauthClientCreds.DATA_API_KEYS[req.params.name]) return res.status(404).json({ error: 'Unknown data API key' });
+    const removed = await oauthClientCreds.deleteDataApiKey(exec, req.workspace.id, req.params.name);
+    if (!removed) return res.status(404).json({ error: 'No workspace API key saved' });
+    res.json({ success: true, name: req.params.name });
+  } catch (e) { res.status(500).json({ error: safeError(e) }); }
+});
+
 // Begin OAuth flow — returns the authorize URL; caller opens it in a new tab
 app.post(`${BASE_PATH}/api/publish/oauth/:provider/init`, rbac.requirePermission('connection.manage'), async (req, res) => {
   try {
     const provider = req.params.provider;
     if (!publishOauth.getProvider(provider)) return res.status(404).json({ error: 'Unknown provider' });
-    if (!publishOauth.isConfigured(provider)) {
-      return res.status(400).json({ error: `${provider} OAuth not configured on this deployment (missing client credentials env vars)` });
+    const workspaceCreds = await oauthClientCreds.getWorkspaceCredentials(queryOne, req.workspace.id, provider);
+    if (!publishOauth.isConfigured(provider, workspaceCreds)) {
+      return res.status(400).json({ error: `${provider} OAuth is not set up yet — add your own Client ID and Client Secret in Connections setup` });
     }
     const { url, state, codeVerifier, redirect } = publishOauth.buildAuthorizeUrl(provider, {
       workspaceId: req.workspace.id,
       userId: req.user.id,
+      credentials: workspaceCreds,
+      redirectUri: `${oauthCallbackBase(req)}${BASE_PATH}/api/publish/oauth/${provider}/callback`,
     });
     await exec(
       'INSERT INTO oauth_states (state, workspace_id, user_id, platform, code_verifier, created_at) VALUES (?, ?, ?, ?, ?, ?)',
@@ -3410,11 +3508,13 @@ app.get(`${BASE_PATH}/api/publish/oauth/:provider/callback`, async (req, res) =>
     if (!row) return res.status(400).send('state mismatch or expired');
     if (row.platform !== provider) return res.status(400).send('platform mismatch');
 
-    const redirect = `${process.env.OAUTH_CALLBACK_BASE || 'https://CreatorXes.com'}/api/publish/oauth/${provider}/callback`;
+    const redirect = `${oauthCallbackBase(req)}${BASE_PATH}/api/publish/oauth/${provider}/callback`;
+    const workspaceCreds = await oauthClientCreds.getWorkspaceCredentials(queryOne, row.workspace_id, provider);
     const tokenInfo = await publishOauth.exchangeCodeForToken(provider, {
       code,
       redirectUri: redirect,
       codeVerifier: row.code_verifier,
+      credentials: workspaceCreds,
     });
 
     // Upsert into platform_connections
@@ -5246,22 +5346,30 @@ app.get(`${BASE_PATH}/api/outreach/tasks`, rbac.requirePermission('contact.read'
 
 // Check whether Gmail OAuth is configured on this deployment (client-side
 // hides the button when not).
-app.get(`${BASE_PATH}/api/mailboxes/oauth/gmail/status`, rbac.requirePermission('data.read'), (req, res) => {
-  res.json({ configured: gmailOAuth.isConfigured() });
+app.get(`${BASE_PATH}/api/mailboxes/oauth/gmail/status`, rbac.requirePermission('data.read'), async (req, res) => {
+  const workspaceCreds = await oauthClientCreds.getWorkspaceCredentials(queryOne, req.workspace.id, 'gmail').catch(() => null);
+  res.json({
+    configured: gmailOAuth.isConfigured(workspaceCreds),
+    configured_source: workspaceCreds ? 'workspace' : (gmailOAuth.isConfigured() ? 'env' : null),
+    redirect_uri: `${oauthCallbackBase(req)}${BASE_PATH}/api/mailboxes/oauth/gmail/callback`,
+  });
 });
 
 // Start Gmail OAuth. We stash the workspace_id in `state` so the callback
 // (which Google calls without our auth header) knows where to attach the
 // resulting mailbox_accounts row.
-app.post(`${BASE_PATH}/api/mailboxes/oauth/gmail/init`, rbac.requirePermission('mailbox.manage'), (req, res) => {
+app.post(`${BASE_PATH}/api/mailboxes/oauth/gmail/init`, rbac.requirePermission('mailbox.manage'), async (req, res) => {
   try {
-    if (!gmailOAuth.isConfigured()) {
-      return res.status(501).json({ error: 'Gmail OAuth not configured. Set GMAIL_OAUTH_CLIENT_ID + GMAIL_OAUTH_CLIENT_SECRET.' });
+    const workspaceCreds = await oauthClientCreds.getWorkspaceCredentials(queryOne, req.workspace.id, 'gmail');
+    if (!gmailOAuth.isConfigured(workspaceCreds)) {
+      return res.status(501).json({ error: 'Gmail OAuth is not set up yet — add your own Client ID and Client Secret in Connections setup (Gmail card).' });
     }
     const { url, state } = gmailOAuth.buildAuthorizeUrl({
       workspaceId: req.workspace.id,
       userId: req.user?.id,
       returnTo: req.body?.returnTo || '/',
+      credentials: workspaceCreds,
+      callbackBase: oauthCallbackBase(req),
     });
     setOAuthBindingCookie(res, state, req);
     res.json({ url });
@@ -5281,7 +5389,11 @@ app.get(`${BASE_PATH}/api/mailboxes/oauth/gmail/callback`, async (req, res) => {
     const entry = gmailOAuth.consumeState(state);
     if (!entry) return res.status(400).send('Invalid or expired state');
 
-    const tokens = await gmailOAuth.exchangeCodeForTokens(code);
+    const workspaceCreds = await oauthClientCreds.getWorkspaceCredentials(queryOne, entry.workspaceId, 'gmail');
+    const tokens = await gmailOAuth.exchangeCodeForTokens(code, {
+      credentials: workspaceCreds,
+      callbackBase: entry.callbackBase || oauthCallbackBase(req),
+    });
     const profile = await gmailOAuth.fetchProfile(tokens.access_token);
 
     const creds = {
@@ -5290,6 +5402,10 @@ app.get(`${BASE_PATH}/api/mailboxes/oauth/gmail/callback`, async (req, res) => {
       expires_at: Date.now() + (tokens.expires_in || 3500) * 1000,
       scope: tokens.scope,
       gmail_user_email: profile.email,
+      // BYOK client used for this grant; lives only inside the encrypted
+      // mailbox credentials blob so token refresh uses the same app.
+      oauth_client_id: workspaceCreds?.clientId || null,
+      oauth_client_secret: workspaceCreds?.clientSecret || null,
     };
 
     // One Gmail identity per workspace — upsert on from_email.
@@ -5503,13 +5619,11 @@ app.get(`${BASE_PATH}/api/kol-database/:id`, rbac.requirePermission('kol.read'),
 // Add KOL by profile URL - triggers AI scrape
 app.post(`${BASE_PATH}/api/kol-database`, rbac.requirePermission('kol.create'), async (req, res) => {
   try {
-    const { profile_url, platform } = req.body;
-    if (!profile_url) return res.status(400).json({ error: 'Profile URL is required' });
-
-    // Detect platform from URL
-    const detectedPlatform = detectPlatformFromUrl(profile_url, platform || 'unknown');
-
-    const username = extractUsernameFromUrl(profile_url, detectedPlatform);
+    const checked = validateProfileUrl(req.body.profile_url);
+    if (!checked.ok) return res.status(400).json({ error: checked.error });
+    const profile_url = checked.url;
+    const detectedPlatform = checked.platform;
+    const username = checked.username;
     const s = scoped(req.workspace.id);
 
     // Check for duplicate within this workspace
@@ -5549,12 +5663,12 @@ app.post(`${BASE_PATH}/api/kol-database/batch`, rbac.requirePermission('kol.crea
     const s = scoped(req.workspace.id);
     const results = [];
     for (const url of urls) {
-      const trimmed = url.trim();
+      const trimmed = String(url || '').trim();
       if (!trimmed) continue;
-
-      const platform = detectPlatformFromUrl(trimmed);
-
-      const username = extractUsernameFromUrl(trimmed, platform);
+      const checked = validateProfileUrl(trimmed);
+      if (!checked.ok) { results.push({ url: trimmed, status: 'invalid', error: checked.error }); continue; }
+      const platform = checked.platform;
+      const username = checked.username;
       const existing = await s.queryOne(
         'SELECT id FROM kol_database WHERE workspace_id = ? AND (profile_url = ? OR (platform = ? AND username = ?))',
         [req.workspace.id, trimmed, platform, username]
@@ -5564,7 +5678,7 @@ app.post(`${BASE_PATH}/api/kol-database/batch`, rbac.requirePermission('kol.crea
       const id = uuidv4();
       await s.exec(
         "INSERT INTO kol_database (id, workspace_id, platform, username, display_name, profile_url, scrape_status) VALUES (?, ?, ?, ?, ?, ?, 'scraping')",
-        [id, req.workspace.id, platform, username, username, trimmed]
+        [id, req.workspace.id, platform, username, username, checked.url]
       );
       const wsForBatch = req.workspace.id;
       const idForBatch = id;
@@ -5887,13 +6001,14 @@ app.get(`${BASE_PATH}/api/stats`, rbac.requirePermission('data.read'), async (re
 // Start pipeline for a URL
 app.post(`${BASE_PATH}/api/pipeline/start`, rbac.requirePermission('kol.create'), async (req, res) => {
   try {
-    const { profile_url, campaign_id } = req.body;
-    if (!profile_url) return res.status(400).json({ error: 'profile_url is required' });
-
-    // Detect platform
-    const platform = detectPlatformFromUrl(profile_url);
-
-    const username = extractUsernameFromUrl(profile_url, platform);
+    const { campaign_id } = req.body;
+    // Validate BEFORE creating a job: invalid/unsupported URLs fail fast
+    // with a clear message instead of becoming error jobs after scraping.
+    const checked = validateProfileUrl(req.body.profile_url);
+    if (!checked.ok) return res.status(400).json({ error: checked.error });
+    const profile_url = checked.url;
+    const platform = checked.platform;
+    const username = checked.username;
     const id = uuidv4();
     const workspaceId = req.workspace.id;
 
@@ -6474,10 +6589,12 @@ app.post(`${BASE_PATH}/api/discovery/start`, rbac.requirePermission('discovery.s
           let r;
           try {
             if (platform === 'youtube') {
+              const ytKey = await oauthClientCreds.getDataApiKey(queryOne, req.workspace.id, 'youtube').catch(() => null);
               r = await discoveryAgent.searchYouTubeChannels({
                 keywords: searchKeywords,
                 maxResults: max_results || 50,
                 minSubscribers: min_subscribers || 1000,
+                youtubeApiKey: ytKey?.key,
               });
             } else if (platform === 'instagram') {
               r = await igDiscovery.searchInstagramHashtag({

@@ -33,6 +33,8 @@ const PROVIDERS = {
     usesPKCE: true,
     clientIdEnv: 'TWITTER_CLIENT_ID',
     clientSecretEnv: 'TWITTER_CLIENT_SECRET',
+    setupUrl: 'https://developer.x.com/en/portal/dashboard',
+    setupSteps: 'Create an app, enable OAuth 2.0 (Web App), add the redirect URI below, then copy the Client ID and Client Secret.',
   },
   linkedin: {
     id: 'linkedin',
@@ -45,6 +47,8 @@ const PROVIDERS = {
     usesPKCE: false,
     clientIdEnv: 'LINKEDIN_CLIENT_ID',
     clientSecretEnv: 'LINKEDIN_CLIENT_SECRET',
+    setupUrl: 'https://www.linkedin.com/developers/apps',
+    setupSteps: 'Create an app, add the OpenID Connect sign-in and Share on LinkedIn products, add the redirect URI below, then copy the Client ID and Client Secret.',
   },
   instagram: {
     id: 'instagram',
@@ -60,6 +64,9 @@ const PROVIDERS = {
     usesPKCE: false,
     clientIdEnv: 'META_APP_ID',
     clientSecretEnv: 'META_APP_SECRET',
+    credKey: 'meta',
+    setupUrl: 'https://developers.facebook.com/apps/',
+    setupSteps: 'Create a Meta app, add Facebook Login, add the redirect URI below, then copy the App ID and App Secret. Your Instagram Business account must be linked to a Facebook Page you admin.',
   },
   youtube: {
     id: 'youtube',
@@ -76,6 +83,8 @@ const PROVIDERS = {
     usesPKCE: true,
     clientIdEnv: 'YOUTUBE_CLIENT_ID',
     clientSecretEnv: 'YOUTUBE_CLIENT_SECRET',
+    setupUrl: 'https://console.cloud.google.com/apis/credentials',
+    setupSteps: 'Create a Google Cloud project, enable YouTube Data API v3, create an OAuth client (Web application), add the redirect URI below, then copy the Client ID and Client Secret.',
     // Google only issues a refresh_token when access_type=offline + prompt=consent.
     extraAuthParams: { access_type: 'offline', prompt: 'consent', include_granted_scopes: 'true' },
   },
@@ -98,6 +107,8 @@ const PROVIDERS = {
     usesPKCE: true,
     clientIdEnv: 'GMAIL_OAUTH_CLIENT_ID',
     clientSecretEnv: 'GMAIL_OAUTH_CLIENT_SECRET',
+    setupUrl: 'https://console.cloud.google.com/apis/credentials',
+    setupSteps: 'Create a Google Cloud project, enable Gmail API, create an OAuth client (Web application), add both redirect URIs shown in setup, then copy the Client ID and Client Secret.',
     // Tokens are encrypted at rest with MAILBOX_ENCRYPTION_KEY (see server/index.js callback).
     encryptTokens: true,
     extraAuthParams: { access_type: 'offline', prompt: 'consent', include_granted_scopes: 'true' },
@@ -115,6 +126,8 @@ const PROVIDERS = {
     usesPKCE: true,
     clientIdEnv: 'TIKTOK_CLIENT_KEY',
     clientSecretEnv: 'TIKTOK_CLIENT_SECRET',
+    setupUrl: 'https://developers.tiktok.com/',
+    setupSteps: 'Create a TikTok app with Login Kit and Content Posting API, add the redirect URI below, then copy the Client Key and Client Secret.',
     // TikTok's OAuth uses client_key (not client_id) — normalization happens
     // in buildAuthorizeUrl when we see this provider.
     clientIdParam: 'client_key',
@@ -132,6 +145,8 @@ const PROVIDERS = {
     usesPKCE: false,
     clientIdEnv: 'THREADS_APP_ID',
     clientSecretEnv: 'THREADS_APP_SECRET',
+    setupUrl: 'https://developers.facebook.com/apps/',
+    setupSteps: 'Create a Meta app, add the Threads use case, add the redirect URI below, then copy the Threads App ID and App Secret.',
   },
   facebook: {
     id: 'facebook',
@@ -146,6 +161,9 @@ const PROVIDERS = {
     usesPKCE: false,
     clientIdEnv: 'META_APP_ID',
     clientSecretEnv: 'META_APP_SECRET',
+    credKey: 'meta',
+    setupUrl: 'https://developers.facebook.com/apps/',
+    setupSteps: 'Create a Meta app, add Facebook Login, add the redirect URI below, then copy the App ID and App Secret. Same app as Instagram.',
   },
   pinterest: {
     id: 'pinterest',
@@ -159,6 +177,8 @@ const PROVIDERS = {
     usesPKCE: true,
     clientIdEnv: 'PINTEREST_APP_ID',
     clientSecretEnv: 'PINTEREST_APP_SECRET',
+    setupUrl: 'https://developers.pinterest.com/apps/',
+    setupSteps: 'Create a Pinterest app, add the redirect URI below, then copy the App ID and App Secret.',
   },
   reddit: {
     id: 'reddit',
@@ -172,6 +192,8 @@ const PROVIDERS = {
     usesPKCE: false,
     clientIdEnv: 'REDDIT_CLIENT_ID',
     clientSecretEnv: 'REDDIT_CLIENT_SECRET',
+    setupUrl: 'https://www.reddit.com/prefs/apps',
+    setupSteps: 'Create a Reddit app of type web app, set the redirect URI below, then copy the Client ID (under the app name) and Client Secret.',
     extraAuthParams: { duration: 'permanent' },
   },
   // --- API-key-based blog platforms. No OAuth dance — the user provides
@@ -225,22 +247,60 @@ function getProvider(name) {
   return PROVIDERS[name] || null;
 }
 
-function isConfigured(name) {
+// BYOK: a workspace may store its own OAuth client credentials (encrypted
+// at rest, see server/oauth-client-credentials.js). Workspace credentials
+// win over deployment env vars so each workspace controls its own app,
+// quota and consent screen. Instagram + Facebook share one Meta app, so
+// they share one stored credential (credKey 'meta').
+function credKeyFor(name) {
+  const p = PROVIDERS[name];
+  return p ? (p.credKey || p.id) : null;
+}
+
+function envCredentials(name) {
+  const p = PROVIDERS[name];
+  if (!p || p.kind === 'api_key') return null;
+  const clientId = process.env[p.clientIdEnv];
+  const clientSecret = process.env[p.clientSecretEnv];
+  return clientId && clientSecret ? { clientId, clientSecret, source: 'env' } : null;
+}
+
+function resolveCredentials(name, workspaceCreds) {
+  if (workspaceCreds?.clientId && workspaceCreds?.clientSecret) {
+    return { clientId: workspaceCreds.clientId, clientSecret: workspaceCreds.clientSecret, source: 'workspace' };
+  }
+  return envCredentials(name);
+}
+
+function isConfigured(name, workspaceCreds) {
   const p = PROVIDERS[name];
   if (!p) return false;
   if (p.kind === 'api_key') return true; // User provides creds directly
-  return !!(process.env[p.clientIdEnv] && process.env[p.clientSecretEnv]);
+  return !!resolveCredentials(name, workspaceCreds);
 }
 
-function listProviders() {
-  return Object.values(PROVIDERS).map(p => ({
-    id: p.id,
-    label: p.label,
-    kind: p.kind || 'oauth',
-    configured: isConfigured(p.id),
-    scope: p.scope || null,
-    fields: p.fields || null,
-  }));
+// workspaceCredsByKey: { [credKey]: { clientId, clientSecret } } decrypted,
+// or a Set of configured credKeys when values must not be loaded.
+function listProviders(workspaceCredsByKey = {}) {
+  return Object.values(PROVIDERS).map(p => {
+    const key = credKeyFor(p.id);
+    const ws = workspaceCredsByKey instanceof Set
+      ? (workspaceCredsByKey.has(key) ? { clientId: 'x', clientSecret: 'x' } : null)
+      : workspaceCredsByKey[key];
+    const resolved = p.kind === 'api_key' ? null : resolveCredentials(p.id, ws);
+    return {
+      id: p.id,
+      label: p.label,
+      kind: p.kind || 'oauth',
+      configured: p.kind === 'api_key' ? true : !!resolved,
+      configured_source: resolved ? resolved.source : null,
+      has_workspace_credentials: !!ws,
+      scope: p.scope || null,
+      fields: p.fields || null,
+      setup_url: p.setupUrl || null,
+      setup_steps: p.setupSteps || null,
+    };
+  });
 }
 
 function base64urlEncode(buf) {
@@ -258,11 +318,12 @@ function generatePKCE() {
  * Returns { url, state, codeVerifier } — caller persists state+verifier and
  * looks them up on callback to exchange the code.
  */
-function buildAuthorizeUrl(providerName, { workspaceId, userId, redirectUri }) {
+function buildAuthorizeUrl(providerName, { workspaceId, userId, redirectUri, credentials }) {
   const p = getProvider(providerName);
   if (!p) throw new Error(`Unknown provider: ${providerName}`);
-  if (!isConfigured(providerName)) {
-    throw new Error(`${p.label} not configured (missing ${p.clientIdEnv} / ${p.clientSecretEnv})`);
+  const resolved = resolveCredentials(providerName, credentials);
+  if (!resolved) {
+    throw new Error(`${p.label} not configured — add your own OAuth client credentials in Connections setup, or set ${p.clientIdEnv} / ${p.clientSecretEnv} on the deployment`);
   }
 
   const state = crypto.randomBytes(16).toString('hex');
@@ -272,7 +333,7 @@ function buildAuthorizeUrl(providerName, { workspaceId, userId, redirectUri }) {
   const clientIdParam = p.clientIdParam || 'client_id';
   const params = new URLSearchParams({
     response_type: 'code',
-    [clientIdParam]: process.env[p.clientIdEnv],
+    [clientIdParam]: resolved.clientId,
     redirect_uri: redirect,
     scope: p.scope,
     state,
@@ -301,12 +362,14 @@ function buildAuthorizeUrl(providerName, { workspaceId, userId, redirectUri }) {
 /**
  * Exchange an authorization code for an access token.
  */
-async function exchangeCodeForToken(providerName, { code, redirectUri, codeVerifier }) {
+async function exchangeCodeForToken(providerName, { code, redirectUri, codeVerifier, credentials }) {
   const p = getProvider(providerName);
   if (!p) throw new Error(`Unknown provider: ${providerName}`);
 
-  const clientId = process.env[p.clientIdEnv];
-  const clientSecret = process.env[p.clientSecretEnv];
+  const resolved = resolveCredentials(providerName, credentials);
+  if (!resolved) throw new Error(`${p.label} OAuth client credentials are not configured`);
+  const clientId = resolved.clientId;
+  const clientSecret = resolved.clientSecret;
 
   const clientIdParam = p.clientIdParam || 'client_id';
   const body = new URLSearchParams({
@@ -908,6 +971,9 @@ function sanitizeConnection(conn) {
 module.exports = {
   PROVIDERS,
   getProvider,
+  credKeyFor,
+  envCredentials,
+  resolveCredentials,
   isConfigured,
   listProviders,
   buildAuthorizeUrl,

@@ -41,16 +41,27 @@ setInterval(() => {
   for (const [k, v] of stateStore) if (v.expiresAt < now) stateStore.delete(k);
 }, 5 * 60 * 1000).unref?.();
 
-function isConfigured() {
-  return !!(process.env.GMAIL_OAUTH_CLIENT_ID && process.env.GMAIL_OAUTH_CLIENT_SECRET);
+// BYOK: workspace-saved Gmail OAuth client credentials (Connections setup)
+// win over deployment env vars, same rule as publish/oauth.js.
+function resolveClient(credentials) {
+  if (credentials?.clientId && credentials?.clientSecret) return credentials;
+  if (process.env.GMAIL_OAUTH_CLIENT_ID && process.env.GMAIL_OAUTH_CLIENT_SECRET) {
+    return { clientId: process.env.GMAIL_OAUTH_CLIENT_ID, clientSecret: process.env.GMAIL_OAUTH_CLIENT_SECRET };
+  }
+  return null;
 }
 
-function redirectUri() {
-  return `${CALLBACK_BASE}/api/mailboxes/oauth/gmail/callback`;
+function isConfigured(credentials) {
+  return !!resolveClient(credentials);
 }
 
-function buildAuthorizeUrl({ workspaceId, userId, returnTo } = {}) {
-  if (!isConfigured()) throw new Error('Gmail OAuth not configured (missing GMAIL_OAUTH_CLIENT_ID / GMAIL_OAUTH_CLIENT_SECRET)');
+function redirectUri(callbackBase) {
+  return `${(callbackBase || CALLBACK_BASE).replace(/\/$/, '')}/api/mailboxes/oauth/gmail/callback`;
+}
+
+function buildAuthorizeUrl({ workspaceId, userId, returnTo, credentials, callbackBase } = {}) {
+  const client = resolveClient(credentials);
+  if (!client) throw new Error('Gmail OAuth is not set up yet — add your own Client ID and Client Secret in Connections setup');
   if (!workspaceId) throw new Error('workspaceId required');
   const state = crypto.randomBytes(16).toString('hex');
   stateStore.set(state, {
@@ -58,10 +69,11 @@ function buildAuthorizeUrl({ workspaceId, userId, returnTo } = {}) {
     workspaceId,
     userId: userId || null,
     returnTo: returnTo || '/',
+    callbackBase: callbackBase || null,
   });
   const params = new URLSearchParams({
-    client_id: process.env.GMAIL_OAUTH_CLIENT_ID,
-    redirect_uri: redirectUri(),
+    client_id: client.clientId,
+    redirect_uri: redirectUri(callbackBase),
     response_type: 'code',
     scope: SCOPES,
     access_type: 'offline',      // we need a refresh_token
@@ -79,15 +91,17 @@ function consumeState(state) {
   return entry;
 }
 
-async function exchangeCodeForTokens(code) {
+async function exchangeCodeForTokens(code, { credentials, callbackBase } = {}) {
+  const client = resolveClient(credentials);
+  if (!client) throw new Error('Gmail OAuth client credentials are not configured');
   const res = await fetch(TOKEN_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({
-      client_id: process.env.GMAIL_OAUTH_CLIENT_ID,
-      client_secret: process.env.GMAIL_OAUTH_CLIENT_SECRET,
+      client_id: client.clientId,
+      client_secret: client.clientSecret,
       code,
-      redirect_uri: redirectUri(),
+      redirect_uri: redirectUri(callbackBase),
       grant_type: 'authorization_code',
     }),
   });
@@ -118,8 +132,8 @@ async function refreshAccessToken(creds) {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({
-      client_id: process.env.GMAIL_OAUTH_CLIENT_ID,
-      client_secret: process.env.GMAIL_OAUTH_CLIENT_SECRET,
+      client_id: creds.oauth_client_id || process.env.GMAIL_OAUTH_CLIENT_ID,
+      client_secret: creds.oauth_client_secret || process.env.GMAIL_OAUTH_CLIENT_SECRET,
       refresh_token: creds.refresh_token,
       grant_type: 'refresh_token',
     }),

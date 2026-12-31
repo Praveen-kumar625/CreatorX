@@ -432,6 +432,11 @@ export const api = {
   // Platform OAuth
   listPublishPlatforms: () => request('/publish/platforms'),
   initOAuth: (platform) => request(`/publish/oauth/${platform}/init`, { method: 'POST' }),
+  saveOAuthCredentials: (platform, data) => request(`/publish/oauth/${platform}/credentials`, { method: 'POST', body: data }),
+  deleteOAuthCredentials: (platform) => request(`/publish/oauth/${platform}/credentials`, { method: 'DELETE' }),
+  getDataApiKeys: () => request('/connections/data-keys'),
+  saveDataApiKey: (name, api_key) => request(`/connections/data-keys/${name}`, { method: 'POST', body: { api_key } }),
+  deleteDataApiKey: (name) => request(`/connections/data-keys/${name}`, { method: 'DELETE' }),
   disconnectPlatform: (platform) => request(`/publish/platforms/${platform}`, { method: 'DELETE' }),
 
   // Brand voices

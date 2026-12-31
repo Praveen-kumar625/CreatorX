@@ -115,6 +115,21 @@ const MIGRATIONS = [
         )`,
         `CREATE INDEX IF NOT EXISTS idx_platform_conn_workspace ON platform_connections(workspace_id)`,
 
+        // BYOK OAuth client credentials per workspace (encrypted at rest).
+        // cred_key groups providers sharing one app (instagram+facebook=meta).
+        `CREATE TABLE IF NOT EXISTS oauth_client_credentials (
+          id TEXT PRIMARY KEY,
+          workspace_id TEXT NOT NULL,
+          cred_key TEXT NOT NULL,
+          client_id_enc TEXT NOT NULL,
+          client_secret_enc TEXT NOT NULL,
+          updated_by TEXT,
+          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+          updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+          UNIQUE(workspace_id, cred_key)
+        )`,
+        `CREATE INDEX IF NOT EXISTS idx_oauth_client_cred_workspace ON oauth_client_credentials(workspace_id)`,
+
         `CREATE TABLE IF NOT EXISTS oauth_states (
           state TEXT PRIMARY KEY,
           workspace_id TEXT NOT NULL,
@@ -1067,6 +1082,25 @@ const MIGRATIONS = [
         received_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         PRIMARY KEY (provider, delivery_id)
       )`);
+    },
+  },
+
+  {
+    id: '2026-12-31-oauth-client-credentials-byok',
+    description: 'Per-workspace BYOK OAuth client credentials (encrypted at rest)',
+    up: async ({ exec }) => {
+      await exec(`CREATE TABLE IF NOT EXISTS oauth_client_credentials (
+        id TEXT PRIMARY KEY,
+        workspace_id TEXT NOT NULL,
+        cred_key TEXT NOT NULL,
+        client_id_enc TEXT NOT NULL,
+        client_secret_enc TEXT NOT NULL,
+        updated_by TEXT,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE(workspace_id, cred_key)
+      )`);
+      await exec(`CREATE INDEX IF NOT EXISTS idx_oauth_client_cred_workspace ON oauth_client_credentials(workspace_id)`);
     },
   },
 ];

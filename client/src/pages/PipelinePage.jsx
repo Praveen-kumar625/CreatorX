@@ -47,6 +47,25 @@ function StageProgress({ currentStage, t }) {
   );
 }
 
+
+// Mirror of server/profile-url.js — invalid links fail here, before any job.
+const PROFILE_HOSTS = ['youtube.com', 'youtu.be', 'instagram.com', 'tiktok.com', 'twitch.tv', 'twitter.com', 'x.com'];
+function validateProfileUrlClient(raw) {
+  const input = String(raw || '').trim();
+  if (!input || /\s/.test(input)) return null;
+  let u;
+  try { u = new URL(/^https?:\/\//i.test(input) ? input : `https://${input}`); } catch { return null; }
+  const host = u.hostname.toLowerCase().replace(/^www\./, '');
+  if (!PROFILE_HOSTS.some(d => host === d || host.endsWith('.' + d))) return null;
+  const segments = u.pathname.split('/').filter(Boolean);
+  if (!segments.length) return null;
+  if (host.includes('youtube') || host === 'youtu.be') {
+    if (!(segments[0].startsWith('@') || (['c', 'channel', 'user'].includes(segments[0]) && segments[1]))) return null;
+  }
+  u.protocol = 'https:';
+  return u.toString();
+}
+
 export default function PipelinePage() {
   const { t } = useI18n();
   const { can, isAdmin } = usePermissions();
@@ -57,6 +76,7 @@ export default function PipelinePage() {
   const [jobs, setJobs] = useState([]);
   const [selectedJob, setSelectedJob] = useState(null);
   const [url, setUrl] = useState('');
+  const [urlError, setUrlError] = useState('');
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [tab, setTab] = useState('pipeline');
@@ -183,10 +203,12 @@ export default function PipelinePage() {
   };
 
   const handleStartPipeline = async () => {
-    if (!url.trim()) return;
+    const normalized = validateProfileUrlClient(url);
+    if (!normalized) { setUrlError(t('pipeline.url_invalid')); return; }
+    setUrlError('');
     setSubmitting(true);
     try {
-      await api.startPipeline({ profile_url: url.trim(), campaign_id: selectedCampaignId });
+      await api.startPipeline({ profile_url: normalized, campaign_id: selectedCampaignId });
       setUrl('');
       loadJobs();
     } catch (e) { toast.error(e.message); }
@@ -309,7 +331,8 @@ export default function PipelinePage() {
                 type="text"
                 placeholder={t('pipeline.url_placeholder')}
                 value={url}
-                onChange={e => setUrl(e.target.value)}
+                onChange={e => { setUrl(e.target.value); if (urlError) setUrlError(''); }}
+                aria-invalid={!!urlError}
                 onKeyDown={e => e.key === 'Enter' && handleStartPipeline()}
                 style={{ flex: '1 1 180px', minWidth: 0, minHeight: 44, padding: '10px 14px', borderRadius: '8px', border: '1px solid var(--border)', background: 'var(--bg-elevated)', color: 'var(--text-primary)', fontSize: '14px' }}
               />
@@ -317,9 +340,13 @@ export default function PipelinePage() {
                 {submitting ? t('pipeline.working') : <><Rocket className="icon-inline" aria-hidden="true" /> {t('pipeline.start')}</>}
               </button>
             </div>
-            <p style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '8px' }}>
-              {t('pipeline.url_hint')}
-            </p>
+            {urlError ? (
+              <p role="alert" style={{ fontSize: '12px', color: 'var(--danger)', marginTop: '8px' }}>{urlError}</p>
+            ) : (
+              <p style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '8px' }}>
+                {t('pipeline.url_hint')}
+              </p>
+            )}
           </div>
           )}
 
@@ -342,7 +369,8 @@ export default function PipelinePage() {
                 <p>{t('pipeline.jobs_empty_hint')}</p>
               </div>
             ) : (
-              <div className="table-container">
+              <>
+              <div className="table-container pipeline-jobs-table">
                 <table>
                   <thead>
                     <tr>
@@ -397,6 +425,35 @@ export default function PipelinePage() {
                   </tbody>
                 </table>
               </div>
+              <div className="pipeline-jobs-cards">
+                {jobs.map(job => (
+                  <div key={job.id} className="card pipeline-job-card">
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+                      {job.avatar_url && <img src={job.avatar_url} alt="" style={{ width: 36, height: 36, borderRadius: '50%', flexShrink: 0 }} />}
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{job.display_name || job.username}</div>
+                        <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>@{job.username} · {job.platform}{job.followers ? ` · ${formatNumber(job.followers)}` : ''}</div>
+                      </div>
+                    </div>
+                    <StageProgress currentStage={job.stage} t={t} />
+                    {job.stage === 'review' && (
+                      <button className="btn btn-primary btn-sm" onClick={() => setSelectedJob(job)}>{t('pipeline.review_email')}</button>
+                    )}
+                    {job.stage === 'error' && (
+                      <div style={{ fontSize: 12, color: 'var(--danger)', overflowWrap: 'anywhere' }}>{job.error || ''}</div>
+                    )}
+                    {['monitor', 'done', 'replied'].includes(job.stage) && (
+                      <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+                        <span className={`badge ${job.reply_detected ? 'badge-purple' : 'badge-green'}`}>
+                          {job.reply_detected ? t('pipeline.replied_badge') : t('pipeline.sent_badge')}
+                        </span>
+                        <button className="btn btn-secondary btn-sm" onClick={() => handleViewThread(job)}>{t('pipeline.thread_btn')}</button>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+              </>
             )}
           </div>
         </>

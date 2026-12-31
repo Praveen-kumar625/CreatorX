@@ -45,9 +45,10 @@ function calculateRelevance(channel, keywords) {
   return Math.min(100, score);
 }
 
-async function searchYouTubeChannels({ keywords, maxResults = 50, minSubscribers = 1000 }) {
+async function searchYouTubeChannels({ keywords, maxResults = 50, minSubscribers = 1000, youtubeApiKey }) {
+  const YOUTUBE_API_KEY = youtubeApiKey || process.env.YOUTUBE_API_KEY;
   if (!YOUTUBE_API_KEY) {
-    return { success: false, error: 'YOUTUBE_API_KEY not configured' };
+    return { success: false, error: 'YouTube Data API key not set up — add your free key in Connections' };
   }
 
   const queries = keywords.split(',').map(k => k.trim()).filter(Boolean);

@@ -18,6 +18,19 @@ const apify = require('./apify-client');
 const apifyQuota = require('./apify-quota');
 const profileCache = require('./kol-profile-cache');
 const YOUTUBE_API_KEY = process.env.YOUTUBE_API_KEY;
+
+// BYOK: workspace-saved YouTube Data API key (Connections) wins over env.
+async function resolveYouTubeApiKey(workspaceId) {
+  if (workspaceId) {
+    try {
+      const db = getDb();
+      const creds = require('./oauth-client-credentials');
+      const found = await creds.getDataApiKey(db.queryOne, workspaceId, 'youtube');
+      if (found) return found.key;
+    } catch { /* fall through to env */ }
+  }
+  return YOUTUBE_API_KEY || null;
+}
 const MODASH_API_KEY = process.env.MODASH_API_KEY;
 
 // Lazy db facade for cache hits (avoid require cycles in tests).
@@ -53,9 +66,10 @@ function apifyToScraperResult(apifyResult) {
 
 // ==================== YouTube Data API v3 ====================
 
-async function scrapeYouTube(profileUrl, username) {
+async function scrapeYouTube(profileUrl, username, opts = {}) {
+  const YOUTUBE_API_KEY = opts.youtubeApiKey || await resolveYouTubeApiKey(opts.workspaceId);
   if (!YOUTUBE_API_KEY) {
-    return { success: false, error: 'YOUTUBE_API_KEY not configured. Get one at console.cloud.google.com (enable YouTube Data API v3).' };
+    return { success: false, error: 'YouTube Data API key not set up. Add your free key in Connections (YouTube Data API card) — create it at console.cloud.google.com and enable YouTube Data API v3.' };
   }
 
   try {
@@ -794,7 +808,7 @@ function detectCategory(text) {
 
 async function scrapeProfile(profileUrl, platform, username, opts = {}) {
   switch (platform) {
-    case 'youtube': return scrapeYouTube(profileUrl, username);
+    case 'youtube': return scrapeYouTube(profileUrl, username, opts);
     case 'tiktok': return scrapeTikTok(profileUrl, username, opts);
     case 'instagram': return scrapeInstagram(profileUrl, username, opts);
     case 'twitch': return scrapeTwitch(profileUrl, username);
@@ -825,6 +839,7 @@ function getApiStatus() {
 
 module.exports = {
   scrapeProfile,
+  resolveYouTubeApiKey,
   getApiStatus,
   scrapeYouTube,
   scrapeTikTok,
