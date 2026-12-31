@@ -25,7 +25,7 @@ test('BYOK context is request-scoped and wins over env hints', async () => {
 
 test('setup message tells user to add own key', async () => {
   const saved = {};
-  for (const k of ['ANTHROPIC_API_KEY','OPENAI_API_KEY','GOOGLE_AI_API_KEY','OPENROUTER_API_KEY','GROQ_API_KEY','DEEPSEEK_API_KEY']) { saved[k] = process.env[k]; delete process.env[k]; }
+  for (const k of ['ANTHROPIC_API_KEY','OPENAI_API_KEY','GOOGLE_AI_API_KEY','OPENROUTER_API_KEY','GROQ_API_KEY','DEEPSEEK_API_KEY','OLLAMA_API_KEY','NEBIUS_API_KEY','AZURE_OPENAI_API_KEY','CUSTOM_LLM_API_KEY','LLM_DEFAULT_PROVIDER']) { saved[k] = process.env[k]; delete process.env[k]; }
   try {
     await assert.rejects(() => llm.complete({ messages: [{ role: 'user', content: 'hi' }] }), /Add your own AI provider key in Connections/);
   } finally { for (const [k, v] of Object.entries(saved)) if (v) process.env[k] = v; }

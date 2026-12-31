@@ -95,6 +95,8 @@ const { setOAuthBindingCookie, verifyOAuthBinding, clearOAuthBindingCookie } = r
 const { parsePagination, clampLimit } = require('./pagination');
 const { classifySpaPath } = require('./spa-fallback');
 const influencerIntel = require('./ml/influencer-intel');
+const openAgentic = require('./open-agentic');
+const twilioVoice = require('./twilio-voice');
 
 // Shared job queue for background work (scraping, enrichment, etc)
 // Pick the queue backend at boot. With REDIS_URL set, BullMQ takes over —
@@ -247,6 +249,9 @@ app.use(BASE_PATH, express.static(path.join(__dirname, '..', 'client', 'dist'), 
 
 // Register health endpoints early (outside auth, rate limit, and BASE_PATH conventions)
 registerHealthRoutes(app, BASE_PATH, { query, usePostgres, youtubeQuota });
+app.use(express.urlencoded({ extended: false, limit: '64kb' }));
+openAgentic.register(app, BASE_PATH);
+twilioVoice.register(app, BASE_PATH);
 
 // OpenAPI spec and Swagger UI. In production both require auth (any
 // signed-in user; see apiDocsRequireAuth) unless the deployment opts into

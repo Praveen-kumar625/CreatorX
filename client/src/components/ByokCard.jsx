@@ -93,6 +93,12 @@ export default function ByokCard() {
             autoComplete="off" autoCapitalize="off" spellCheck={false} />
         </label>
       </div>
+      {providerMeta.hint && (
+        <p style={{ fontSize: 12, color: 'var(--text-muted)', margin: '10px 0 0' }}>
+          {providerMeta.hint}{' '}
+          {providerMeta.keyUrl && <a href={providerMeta.keyUrl} target="_blank" rel="noopener noreferrer">Open {providerLabel}</a>}
+        </p>
+      )}
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 14 }}>
         <button type="button" className="btn btn-primary btn-sm" onClick={handleSave}>Save in this browser</button>
         <button type="button" className="btn btn-secondary btn-sm" onClick={handleTest} disabled={testing}>

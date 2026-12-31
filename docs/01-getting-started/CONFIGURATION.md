@@ -14,7 +14,7 @@ Source of truth: `.env.example`. Names only — never commit values.
 | `ALLOW_PUBLIC_REGISTRATION` | `false` = invite-only | Set explicitly |
 | `MAX_PUBLIC_REGISTRATIONS_PER_DAY` | Public-signup abuse cap per rolling 24h (default 50; first-admin setup never capped). Disposable-email domains and honeypot submissions are rejected; signups limited to 5/hour/IP | Optional |
 | `CORS_ORIGINS` | Production CORS allowlist | Prod |
-| `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` / `GOOGLE_AI_API_KEY` | Server LLM fallback (BYOK preferred) | Optional |
+| `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` / `GOOGLE_AI_API_KEY` / `OPENROUTER_API_KEY` / `GROQ_API_KEY` / `DEEPSEEK_API_KEY` / `OLLAMA_API_KEY` / `NEBIUS_API_KEY` (+ `LLM_DEFAULT_PROVIDER`, `<PROVIDER>_MODEL` e.g. `NEBIUS_MODEL`) | Server LLM fallback (BYOK preferred; Nebius Token Factory is OpenAI-compatible at `https://api.tokenfactory.nebius.com/v1/`) | Optional |
 | `YOUTUBE_API_KEY`, `HUNTER_API_KEY`, `APIFY_TOKEN` | Discovery/enrichment | Optional |
 | `RESEND_API_KEY`, `SMTP_*`, `GMAIL_OAUTH_*` | Email sending | Optional |
 | `GOOGLE_OAUTH_*`, `OAUTH_CALLBACK_BASE` | Google sign-in/OAuth callbacks | Optional |

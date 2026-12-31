@@ -11,7 +11,7 @@
 <a href="https://creatorx-m1zk.onrender.com/"><img src="https://img.shields.io/badge/OPEN%20THE%20LEDGER-Live%20Application-161B0D?style=for-the-badge&labelColor=D8F651&color=161B0D" alt="Open CreatorX live"/></a> <a href="https://youtu.be/sm-drCAv01U"><img src="https://img.shields.io/badge/WATCH%20THE%20DEMO-YouTube-161B0D?style=for-the-badge&labelColor=D8F651&color=161B0D" alt="Watch the CreatorX demo video"/></a>
 <a href="https://github.com/Praveen-kumar625/CreatorX"><img src="https://img.shields.io/badge/SOURCE-GitHub-F6F1DE?style=for-the-badge&logo=github&logoColor=161B0D&labelColor=161B0D" alt="CreatorX source on GitHub"/></a>
 
-<img src="https://img.shields.io/badge/BYOK-9%20AI%20providers-161B0D?style=flat-square&labelColor=EEF7C8" alt="Bring your own key, nine AI providers"/>
+<img src="https://img.shields.io/badge/BYOK-10%20AI%20providers-161B0D?style=flat-square&labelColor=EEF7C8" alt="Bring your own key, ten AI providers"/>
 <img src="https://img.shields.io/badge/ANALYTICS-%E2%82%B9%20Indian%20Rupees-161B0D?style=flat-square&labelColor=EEF7C8" alt="Analytics in Indian Rupees"/>
 <img src="https://img.shields.io/badge/TESTS-827%20server%20%C2%B7%20156%20client-161B0D?style=flat-square&labelColor=EEF7C8" alt="827 server and 156 client tests passing"/>
 <img src="https://img.shields.io/badge/RESPONSIVE-320px%20%E2%86%92%201920px-161B0D?style=flat-square&labelColor=EEF7C8" alt="Responsive from 320 to 1920 pixels"/>
@@ -75,13 +75,14 @@ CreatorX does not hold your AI account hostage. Like a good ledger, it records
 what *you* bring to it.
 
 **Bring your own key (BYOK)** — configured in **Connections → Your AI provider
-key**. Nine providers, one honest form:
+key**. Ten providers, one honest form:
 
 <div align="center">
 
 **Anthropic Claude** &nbsp;·&nbsp; **OpenAI** &nbsp;·&nbsp; **Google Gemini**<br/>
 **OpenRouter** &nbsp;·&nbsp; **Groq** &nbsp;·&nbsp; **DeepSeek**<br/>
-**Ollama Cloud** &nbsp;·&nbsp; **Azure OpenAI** &nbsp;·&nbsp; **Custom OpenAI-compatible**
+**Ollama Cloud** &nbsp;·&nbsp; **Nebius Token Factory** &nbsp;·&nbsp; **Azure OpenAI**<br/>
+**Custom OpenAI-compatible**
 
 </div>
 

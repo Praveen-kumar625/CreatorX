@@ -23,10 +23,13 @@
  * never implemented, and Conductor's plan-progress SSE had to fall back to
  * coarse server-side phases because of it.)
  *
- * Environment:
- *   ANTHROPIC_API_KEY  — for claude-*
- *   OPENAI_API_KEY     — for gpt-*
- *   LLM_DEFAULT_PROVIDER — "anthropic" | "openai" (default: auto-detect)
+ * Environment (server-side fallback only; a user's BYOK key always wins):
+ *   ANTHROPIC_API_KEY / OPENAI_API_KEY / GOOGLE_AI_API_KEY /
+ *   OPENROUTER_API_KEY / GROQ_API_KEY / DEEPSEEK_API_KEY /
+ *   OLLAMA_API_KEY / NEBIUS_API_KEY (Nebius Token Factory)
+ *   LLM_DEFAULT_PROVIDER — any provider id below (default: auto-detect
+ *     in BYOK_PROVIDERS order); <PROVIDER>_MODEL overrides its model,
+ *     e.g. NEBIUS_MODEL.
  *   LLM_CACHE_TTL_MS   — prompt cache TTL (default 10 min)
  */
 
@@ -49,6 +52,12 @@ const BYOK_PROVIDERS = {
   groq: { label: 'Groq', env: 'GROQ_API_KEY', defaultModel: 'llama-3.3-70b-versatile', kind: 'openai', endpoint: 'https://api.groq.com/openai/v1/chat/completions' },
   deepseek: { label: 'DeepSeek', env: 'DEEPSEEK_API_KEY', defaultModel: 'deepseek-chat', kind: 'openai', endpoint: 'https://api.deepseek.com/chat/completions' },
   ollama: { label: 'Ollama Cloud', env: 'OLLAMA_API_KEY', defaultModel: 'gpt-oss:120b', kind: 'openai', endpoint: 'https://ollama.com/v1/chat/completions' },
+  // Nebius Token Factory — OpenAI-compatible API per official docs
+  // (docs.tokenfactory.nebius.com/api-reference/introduction): base URL
+  // https://api.tokenfactory.nebius.com/v1/ with Bearer auth, model IDs in
+  // org/model form. Fixed endpoint: a user-supplied base URL is never
+  // honoured for this provider, so the key cannot be redirected.
+  nebius: { label: 'Nebius Token Factory', env: 'NEBIUS_API_KEY', defaultModel: 'meta-llama/Meta-Llama-3.1-70B-Instruct', kind: 'openai', endpoint: 'https://api.tokenfactory.nebius.com/v1/chat/completions' },
   azure: { label: 'Azure OpenAI', env: 'AZURE_OPENAI_API_KEY', defaultModel: 'gpt-4o', kind: 'azure', needsBaseUrl: true },
   custom: { label: 'Custom OpenAI-compatible', env: 'CUSTOM_LLM_API_KEY', defaultModel: 'gpt-4o-mini', kind: 'openai', needsBaseUrl: true },
 };
@@ -90,7 +99,8 @@ function runWithTenant(workspaceId, fn) {
 function currentTenant() { return tenantContext.getStore() || null; }
 function currentByok() { return byokContext.getStore() || null; }
 function envProvider() {
-  if (process.env.LLM_DEFAULT_PROVIDER && BYOK_PROVIDERS[process.env.LLM_DEFAULT_PROVIDER]) return process.env.LLM_DEFAULT_PROVIDER;
+  const preferred = String(process.env.LLM_DEFAULT_PROVIDER || '').trim().toLowerCase();
+  if (preferred && BYOK_PROVIDERS[preferred]) return preferred;
   return Object.keys(BYOK_PROVIDERS).find(p => process.env[BYOK_PROVIDERS[p].env]) || null;
 }
 function keyFor(provider) {
@@ -99,7 +109,25 @@ function keyFor(provider) {
   const meta = BYOK_PROVIDERS[provider];
   return meta ? process.env[meta.env] : null;
 }
-function scrubSecrets(text) { return String(text || '').replace(/(sk-[A-Za-z0-9_-]{8,}|AIza[A-Za-z0-9_-]{8,}|xai-[A-Za-z0-9_-]{8,})/g, '[redacted]'); }
+// Provider error bodies can echo the credential back (not every provider's
+// keys match a known prefix — Nebius keys don't), so scrub the exact key
+// that was sent, any Bearer token, and common key shapes before the text
+// can reach an error message, log, or response.
+function scrubSecrets(text, secret) {
+  let out = String(text || '');
+  if (secret) out = out.split(secret).join('[redacted]');
+  return out
+    .replace(/Bearer\s+[^\s"',}]+/gi, 'Bearer [redacted]')
+    .replace(/((?:x-)?api[-_ ]?key["']?\s*[:=]\s*["']?)[^\s"',}]+/gi, '$1[redacted]')
+    .replace(/(sk-[A-Za-z0-9_-]{8,}|AIza[A-Za-z0-9_-]{8,}|xai-[A-Za-z0-9_-]{8,})/g, '[redacted]');
+}
+// A provider response is returned to callers and (for env keys) cached, so
+// if it somehow echoes the exact key, scrub it out before either happens.
+function scrubRaw(raw, secret) {
+  if (!secret || !raw) return raw;
+  const json = JSON.stringify(raw);
+  return json.includes(secret) ? JSON.parse(scrubSecrets(json, secret)) : raw;
+}
 const SETUP_MESSAGE = 'Add your own AI provider key in Connections to use AI features. Your key stays in your browser and is sent only for each request.';
 
 // Usage accumulator (reset via resetStats)
@@ -248,7 +276,7 @@ async function callAnthropic({ model, messages, system, tools, maxTokens = 1024,
       body: JSON.stringify(body),
     });
     if (!r.ok) {
-      const err = new Error(`Anthropic API ${r.status}: ${await r.text().then(t => scrubSecrets(t).slice(0, 300))}`);
+      const err = new Error(`Anthropic API ${r.status}: ${await r.text().then(t => scrubSecrets(t, key).slice(0, 300))}`);
       err.status = r.status;
       throw err;
     }
@@ -267,7 +295,7 @@ async function callAnthropic({ model, messages, system, tools, maxTokens = 1024,
     model,
     text: textBlocks,
     toolUses,
-    raw: res,
+    raw: scrubRaw(res, key),
     usage: { inputTokens, outputTokens, usdCents },
     stopReason: res.stop_reason,
   };
@@ -328,7 +356,7 @@ async function callGemini({ model, messages, system, tools, maxTokens = 1024, te
       body: JSON.stringify(body),
     });
     if (!r.ok) {
-      const err = new Error(`Gemini API ${r.status}: ${await r.text().then(t => scrubSecrets(t).slice(0, 300))}`);
+      const err = new Error(`Gemini API ${r.status}: ${await r.text().then(t => scrubSecrets(t, key).slice(0, 300))}`);
       err.status = r.status;
       throw err;
     }
@@ -357,7 +385,7 @@ async function callGemini({ model, messages, system, tools, maxTokens = 1024, te
     model,
     text,
     toolUses: toolCalls,
-    raw: res,
+    raw: scrubRaw(res, key),
     usage: { inputTokens, outputTokens, usdCents },
     stopReason: candidate?.finishReason,
   };
@@ -410,7 +438,7 @@ async function callOpenAI({ provider = 'openai', model, messages, system, tools,
             body: JSON.stringify(body),
           });
     if (!r.ok) {
-      const err = new Error(`${BYOK_PROVIDERS[provider].label} API ${r.status}: ${await r.text().then(t => scrubSecrets(t).slice(0, 300))}`);
+      const err = new Error(`${BYOK_PROVIDERS[provider].label} API ${r.status}: ${await r.text().then(t => scrubSecrets(t, key).slice(0, 300))}`);
       err.status = r.status;
       throw err;
     }
@@ -435,7 +463,7 @@ async function callOpenAI({ provider = 'openai', model, messages, system, tools,
     model,
     text,
     toolUses: toolCalls,
-    raw: res,
+    raw: scrubRaw(res, key),
     usage: { inputTokens, outputTokens, usdCents },
     stopReason: choice?.finish_reason,
   };
@@ -574,7 +602,7 @@ async function embed(input, opts = {}) {
   });
   if (!res.ok) {
     const t = await res.text().catch(() => '');
-    throw new Error(`OpenAI embeddings ${res.status}: ${scrubSecrets(t).slice(0, 300)}`);
+    throw new Error(`OpenAI embeddings ${res.status}: ${scrubSecrets(t, apiKey).slice(0, 300)}`);
   }
   const data = await res.json();
   // $0.02 per 1M tokens for text-embedding-3-small as of 2026-04 → 2 cents / 1M tokens.
@@ -607,6 +635,7 @@ module.exports = {
   resetStats,
   computeCostCents,
   PRICING,
+  scrubSecrets,
   // exported for tests — lets a test prime defaultCache for the exact key
   // complete() will look up, so cache-hit accounting is testable offline.
   cacheKey,

@@ -69,6 +69,8 @@ function serverEnv(extra = {}) {
     GROQ_API_KEY: '',
     DEEPSEEK_API_KEY: '',
     OLLAMA_API_KEY: '',
+    NEBIUS_API_KEY: '',
+    NEBIUS_MODEL: '',
     AZURE_OPENAI_API_KEY: '',
     AZURE_OPENAI_ENDPOINT: '',
     CUSTOM_LLM_API_KEY: '',
