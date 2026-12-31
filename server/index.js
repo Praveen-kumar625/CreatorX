@@ -68,6 +68,7 @@ const scheduledPublish = require('./scheduled-publish');
 const apifyWatchdog = require('./apify-watchdog');
 const inboxSync = require('./inbox-sync');
 const { rateLimit, consume: consumeRateLimit } = require('./rate-limit');
+const { isDisposableEmail, honeypotTripped, dailyCapReached } = require('./registration-guard');
 const { registerHealthRoutes } = require('./health');
 const { getCampaignRoi } = require('./roi-dashboard');
 const usageLedger = require('./usage-ledger');
@@ -307,6 +308,10 @@ function requirePlatformAdmin(req, res, next) {
 
 // Rate limiters — applied per-endpoint below
 const authLimiter = rateLimit({ name: 'auth', max: 10, windowMs: 60 * 1000, message: 'Too many auth attempts' });
+// Public registration is the abuse-prone surface: far stricter than login.
+// 5 signups/hour/IP plus honeypot, disposable-domain and daily-cap checks
+// in the handler (server/registration-guard.js).
+const registerLimiter = rateLimit({ name: 'register', max: 5, windowMs: 60 * 60 * 1000, message: 'Too many registration attempts from this network — try again later' });
 const discoveryLimiter = rateLimit({ name: 'discovery', max: 5, windowMs: 60 * 1000, message: 'Discovery rate limit reached' });
 const exportLimiter = rateLimit({ name: 'export', max: 10, windowMs: 60 * 1000, message: 'Too many exports' });
 const sendEmailLimiter = rateLimit({ name: 'send-email', max: 20, windowMs: 60 * 1000, message: 'Email send rate limit reached' });
@@ -380,7 +385,7 @@ function passwordError(password) {
   return null;
 }
 
-app.post(`${BASE_PATH}/api/auth/register`, authLimiter, async (req, res) => {
+app.post(`${BASE_PATH}/api/auth/register`, registerLimiter, authLimiter, async (req, res) => {
   try {
     const { setupRequired, registrationOpen } = await registrationState();
     if (!registrationOpen) {
@@ -392,6 +397,15 @@ app.post(`${BASE_PATH}/api/auth/register`, authLimiter, async (req, res) => {
     const { password, name } = req.body || {};
     const email = normalizeEmailInput(req.body?.email);
     if (!email || !password) return res.status(400).json({ error: 'A valid email and password are required' });
+    if (honeypotTripped(req.body)) return res.status(400).json({ error: 'Registration could not be completed', code: 'REGISTRATION_REJECTED' });
+    if (isDisposableEmail(email)) return res.status(400).json({ error: 'Please register with a permanent email address', code: 'DISPOSABLE_EMAIL' });
+    if (!setupRequired) {
+      const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+      const recent = await queryOne('SELECT COUNT(*) as count FROM users WHERE created_at >= ?', [since]);
+      if (dailyCapReached({ setupRequired, registeredToday: parseInt(recent?.count, 10) || 0 })) {
+        return res.status(429).json({ error: 'Daily registration limit reached — please try again tomorrow', code: 'REGISTRATION_DAILY_CAP' });
+      }
+    }
     if (name !== undefined && (typeof name !== 'string' || name.length > 120)) return res.status(400).json({ error: 'Name must be at most 120 characters' });
     { const pwErr = passwordError(password); if (pwErr) return res.status(400).json({ error: pwErr }); }
     const dup = await queryOne('SELECT id FROM users WHERE LOWER(email) = LOWER(?)', [email]);

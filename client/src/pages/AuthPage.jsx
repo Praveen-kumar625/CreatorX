@@ -12,7 +12,7 @@ import useSetupStatus from '../hooks/useSetupStatus';
 // Login-only page. Account creation is invite-only — admins send invitation
 // links handled by AcceptInvitePage (/accept-invite?token=...).
 export default function AuthPage() {
-  const [form, setForm] = useState({ name: '', email: '', password: '' });
+  const [form, setForm] = useState({ name: '', email: '', password: '', website: '' });
   const { status: setupStatus, setupRequired, registrationOpen, retry: retrySetup } = useSetupStatus();
   const [mode, setMode] = useState('login');
   const [error, setError] = useState('');
@@ -48,7 +48,7 @@ export default function AuthPage() {
     setError('');
     setLoading(true);
     try {
-      if (mode === 'register') await register(form.name, form.email, form.password);
+      if (mode === 'register') await register(form.name, form.email, form.password, form.website);
       else await login(form.email, form.password);
     } catch (e) {
       setError(e.message);
@@ -120,6 +120,17 @@ export default function AuthPage() {
             </p>
           )}
           <form onSubmit={handleSubmit}>
+            {/* Honeypot: hidden from humans, bots that fill every field trip the server guard. */}
+            <input
+              type="text"
+              name="website"
+              value={form.website}
+              onChange={e => setForm(f => ({ ...f, website: e.target.value }))}
+              autoComplete="off"
+              tabIndex={-1}
+              aria-hidden="true"
+              style={{ position: 'absolute', left: '-9999px', width: 1, height: 1, opacity: 0 }}
+            />
             {mode === 'register' && (
               <FormField label="Name" required>
                 <input

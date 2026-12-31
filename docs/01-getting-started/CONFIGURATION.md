@@ -12,6 +12,7 @@ Source of truth: `.env.example`. Names only — never commit values.
 | `MAILBOX_ENCRYPTION_KEY` | Encrypt OAuth/mailbox credentials (32-byte base64) | **Production boot fails without it** |
 | `ADMIN_EMAIL` / `ADMIN_NAME` / `ADMIN_PASSWORD` | Bootstrap admin, recreated idempotently on boot | Recommended prod |
 | `ALLOW_PUBLIC_REGISTRATION` | `false` = invite-only | Set explicitly |
+| `MAX_PUBLIC_REGISTRATIONS_PER_DAY` | Public-signup abuse cap per rolling 24h (default 50; first-admin setup never capped). Disposable-email domains and honeypot submissions are rejected; signups limited to 5/hour/IP | Optional |
 | `CORS_ORIGINS` | Production CORS allowlist | Prod |
 | `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` / `GOOGLE_AI_API_KEY` | Server LLM fallback (BYOK preferred) | Optional |
 | `YOUTUBE_API_KEY`, `HUNTER_API_KEY`, `APIFY_TOKEN` | Discovery/enrichment | Optional |

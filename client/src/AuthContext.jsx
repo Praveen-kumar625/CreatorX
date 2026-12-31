@@ -127,9 +127,9 @@ export function AuthProvider({ children }) {
     return result;
   };
 
-  const register = async (name, email, password) => {
+  const register = async (name, email, password, website = '') => {
     const run = ++runRef.current;
-    const result = await auth.register({ name, email, password });
+    const result = await auth.register({ name, email, password, website });
     if (run !== runRef.current) return result;
     setAuthError(null);
     setUser(result.user);
