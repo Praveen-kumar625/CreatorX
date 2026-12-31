@@ -5,14 +5,17 @@
  * Common conventions:
  *   /healthz    - liveness: process is running (no DB check — fast)
  *   /readyz     - readiness: ready to serve traffic (DB reachable)
- *   /metrics    - runtime + app metrics (not Prometheus format — JSON for simplicity)
+ *
+ * There is deliberately NO /metrics route here: server/metrics.js owns
+ * GET /metrics behind METRICS_TOKEN. An unauthenticated JSON copy used to
+ * live in this file and was only shadowed by route-registration order in
+ * server/index.js — reordering would have leaked memory/CPU/Node details.
  */
 
-const os = require('os');
 const startTime = Date.now();
 
 function registerHealthRoutes(app, basePath, deps) {
-  const { query, usePostgres, youtubeQuota } = deps;
+  const { query, usePostgres } = deps;
 
   // Liveness — always returns 200 if the process is responsive.
   // Note: Cloud Run's Google front-end intercepts /healthz in some configs,
@@ -62,31 +65,6 @@ function registerHealthRoutes(app, basePath, deps) {
     });
   });
 
-  // Runtime metrics — JSON format (not Prometheus)
-  app.get(`${basePath}/metrics`, (req, res) => {
-    const mem = process.memoryUsage();
-    const load = os.loadavg();
-    res.json({
-      uptime_s: Math.round((Date.now() - startTime) / 1000),
-      memory: {
-        heapUsedMB: Math.round(mem.heapUsed / 1024 / 1024),
-        heapTotalMB: Math.round(mem.heapTotal / 1024 / 1024),
-        rssMB: Math.round(mem.rss / 1024 / 1024),
-        externalMB: Math.round(mem.external / 1024 / 1024),
-      },
-      cpu: {
-        loadAvg1m: load[0],
-        loadAvg5m: load[1],
-        loadAvg15m: load[2],
-        cores: os.cpus().length,
-      },
-      node: {
-        version: process.version,
-        platform: process.platform,
-      },
-      youtube_quota: youtubeQuota?.status?.() || null,
-    });
-  });
 }
 
 module.exports = { registerHealthRoutes, startTime };

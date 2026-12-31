@@ -7,6 +7,7 @@ import { useI18n, enumLabel } from '../i18n';
 import { usePermissions } from '../PermissionContext';
 import Modal from '../components/Modal';
 import FormField from '../components/FormField';
+import ErrorCard from '../components/ErrorCard';
 
 export default function CommunityInboxPage() {
   const { t } = useI18n();
@@ -16,6 +17,7 @@ export default function CommunityInboxPage() {
   const [statusFilter, setStatusFilter] = useState('open');
   const [platformFilter, setPlatformFilter] = useState('');
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(null);
   const [selected, setSelected] = useState(null);
   const [draftBusy, setDraftBusy] = useState(false);
   const [fetchBusy, setFetchBusy] = useState(false);
@@ -38,9 +40,10 @@ export default function CommunityInboxPage() {
       const r = await api.listInboxMessages(params);
       if (seq !== loadSeq.current) return; // stale filter response
       setMessages(r.messages || []);
+      setLoadError(null);
       setByStatus(r.by_status || {});
       if (selected && !(r.messages || []).some(m => m.id === selected.id)) setSelected(null);
-    } catch (e) { toast.error(e.message); }
+    } catch (e) { if (seq === loadSeq.current) setLoadError(e); }
     setLoading(false);
   }
 
@@ -201,6 +204,8 @@ export default function CommunityInboxPage() {
           </div>
           {loading ? (
             <div className="empty-state"><p>{t('inbox.loading')}</p></div>
+          ) : loadError && messages.length === 0 ? (
+            <ErrorCard error={loadError} onRetry={load} compact />
           ) : messages.length === 0 ? (
             <div className="empty-state">
               <p>{t('inbox.no_messages')}</p>

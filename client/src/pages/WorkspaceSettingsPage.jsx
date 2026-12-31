@@ -9,6 +9,8 @@ import { useI18n, enumLabel } from '../i18n';
 import Modal from '../components/Modal';
 import AuthorCredit from '../components/AuthorCredit';
 import FormField from '../components/FormField';
+import ErrorCard from '../components/ErrorCard';
+import GoogleSsoAdminCard from '../components/GoogleSsoAdminCard';
 
 export default function WorkspaceSettingsPage() {
   const { t } = useI18n();
@@ -16,6 +18,7 @@ export default function WorkspaceSettingsPage() {
   const { user } = useAuth();
   const [tab, setTab] = useState('general');
   const [members, setMembers] = useState([]);
+  const [membersError, setMembersError] = useState(null);
   const [loading, setLoading] = useState(true);
   const [name, setName] = useState('');
   const [saving, setSaving] = useState(false);
@@ -47,8 +50,9 @@ export default function WorkspaceSettingsPage() {
       const res = await api.listWorkspaceMembers(wsId);
       if (seq !== membersSeqRef.current) return; // workspace switched mid-load
       setMembers(Array.isArray(res.members) ? res.members : []);
+      setMembersError(null);
     } catch (e) {
-      if (seq === membersSeqRef.current) toast.error(e.message);
+      if (seq === membersSeqRef.current) setMembersError(e);
     } finally {
       if (seq === membersSeqRef.current) setLoading(false);
     }
@@ -262,6 +266,8 @@ export default function WorkspaceSettingsPage() {
         </div>
       )}
 
+      {tab === 'general' && user?.role === 'admin' && <GoogleSsoAdminCard />}
+
       {tab === 'members' && (
         <div role="tabpanel" id="workspace-panel-members" aria-labelledby="workspace-tab-members">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
@@ -270,6 +276,7 @@ export default function WorkspaceSettingsPage() {
           </div>
           <div className="card">
             {loading ? <div className="empty-state"><p>{t('workspace.loading')}</p></div> :
+              membersError && members.length === 0 ? <ErrorCard error={membersError} onRetry={loadMembers} compact /> :
               members.length === 0 ? <div className="empty-state"><p>{t('workspace.no_members')}</p></div> :
               <div className="table-container">
                 <table>

@@ -51,7 +51,7 @@ function freshLlm() {
  * real token counts and a real, non-zero cost.
  */
 function primeCache(llm, messages, usage) {
-  const key = llm.cacheKey('anthropic', MODEL, messages, undefined);
+  const key = llm.cacheKey('anthropic', MODEL, messages, undefined, undefined, undefined, 'ws-cache-test');
   require('../cache').defaultCache.set(key, {
     provider: 'anthropic',
     model: MODEL,
@@ -67,7 +67,7 @@ function primeCache(llm, messages, usage) {
 // temperature 0 is what makes a call cacheable at all; provider/model are
 // explicit so the assertions do not depend on ambient env vars.
 const hit = (messages) => ({
-  provider: 'anthropic', model: MODEL, messages, temperature: 0,
+  provider: 'anthropic', model: MODEL, messages, temperature: 0, workspaceId: 'ws-cache-test',
 });
 
 test('cache hit: bills nothing, keeps tokens, and reports the avoided spend', async () => {

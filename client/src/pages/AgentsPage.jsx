@@ -7,6 +7,7 @@ import { useI18n, enumLabel } from '../i18n';
 import { usePermissions } from '../PermissionContext';
 import Modal from '../components/Modal';
 import FormField from '../components/FormField';
+import ErrorCard from '../components/ErrorCard';
 
 export default function AgentsPage() {
   const { t } = useI18n();
@@ -15,6 +16,7 @@ export default function AgentsPage() {
   const [runs, setRuns] = useState([]);
   const [cost, setCost] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [sectionErrors, setSectionErrors] = useState({ agents: null, runs: null, cost: null });
   const [runningAgentId, setRunningAgentId] = useState(null);
   const [runInput, setRunInput] = useState('{}');
   const [activeRun, setActiveRun] = useState(null);
@@ -71,14 +73,16 @@ export default function AgentsPage() {
       api.getAgentCostSummary(),
     ]);
     if (seq !== loadSeqRef.current) return;
-    const failures = [];
+    // Keep each section's failure with its section: a toast alone left
+    // "no agents / no runs" empty states that looked like real emptiness.
+    setSectionErrors({
+      agents: a.status === 'rejected' ? a.reason : null,
+      runs: r.status === 'rejected' ? r.reason : null,
+      cost: c.status === 'rejected' ? c.reason : null,
+    });
     if (a.status === 'fulfilled') setAgents(Array.isArray(a.value.agents) ? a.value.agents : []);
-    else failures.push(a.reason);
     if (r.status === 'fulfilled') setRuns(Array.isArray(r.value.runs) ? r.value.runs : []);
-    else failures.push(r.reason);
     if (c.status === 'fulfilled') setCost(c.value);
-    else failures.push(c.reason);
-    if (failures.length) toast.error(failures.map(e => e?.message || String(e)).join('; '));
     setLoading(false);
   }
 
@@ -161,6 +165,7 @@ export default function AgentsPage() {
         <div><h2>{t('agents.title')}</h2><p>{t('agents.subtitle')}</p></div>
       </div>
 
+      {sectionErrors.cost && !cost && <ErrorCard error={sectionErrors.cost} onRetry={loadAll} compact />}
       {cost && (
         <div className="stats-grid">
           <div className="stat-card">
@@ -185,6 +190,7 @@ export default function AgentsPage() {
       <div className="card" style={{ marginTop: 16 }}>
         <div className="card-header"><h3>{t('agents.catalog_title', { count: agents.length })}</h3></div>
         {loading ? <div className="empty-state"><p>{t('agents.loading')}</p></div> :
+          sectionErrors.agents && agents.length === 0 ? <ErrorCard error={sectionErrors.agents} onRetry={loadAll} compact /> :
           agents.length === 0 ? <div className="empty-state"><h4>{t('agents.no_agents_title')}</h4><p>{t('agents.no_agents_hint')}</p></div> :
           <div className="responsive-cards">
             {agents.map(a => (
@@ -256,7 +262,8 @@ export default function AgentsPage() {
 
       <div className="card" style={{ marginTop: 16 }}>
         <div className="card-header"><h3>{t('agents.recent_title')}</h3></div>
-        {runs.length === 0 ? <div className="empty-state"><p>{t('agents.recent_empty')}</p></div> :
+        {sectionErrors.runs && runs.length === 0 ? <ErrorCard error={sectionErrors.runs} onRetry={loadAll} compact /> :
+        runs.length === 0 ? <div className="empty-state"><p>{t('agents.recent_empty')}</p></div> :
           <div className="table-container">
             <table>
               <thead><tr><th>{t('agents.col_agent')}</th><th>{t('agents.col_status')}</th><th>{t('agents.col_cost')}</th><th>{t('agents.col_tokens')}</th><th>{t('agents.col_duration')}</th><th>{t('agents.col_started')}</th></tr></thead>

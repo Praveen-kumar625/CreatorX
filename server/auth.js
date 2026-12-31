@@ -6,35 +6,73 @@ const { v4: uuidv4 } = require('uuid');
 
 const SESSION_MAX_AGE = 7 * 24 * 60 * 60 * 1000; // 7 days
 
-// Rate limiting for login attempts
-const loginAttempts = new Map(); // email -> { count, resetAt }
+// Rate limiting for login attempts. Three dimensions, because email-only
+// keying failed both ways: an attacker could lock a victim out of their own
+// account with 5 bad passwords from anywhere, and password-spraying one
+// guess each across many accounts never tripped any single bucket.
+//   pair  email|ip  5 failures  — the normal lockout; only locks that
+//                                 (account, network) combination, so the
+//                                 victim signing in from elsewhere is fine
+//   ip    ip        20 failures — spraying / stuffing from one network,
+//                                 across however many accounts
+//   email email     30 failures — distributed-guessing backstop per account
+//                                 (high enough that tripping it takes real
+//                                 effort; the pair bucket is the front line)
+const loginAttempts = new Map(); // key -> { count, resetAt }
 const MAX_LOGIN_ATTEMPTS = 5;
+const MAX_LOGIN_ATTEMPTS_PER_IP = 20;
+const MAX_LOGIN_ATTEMPTS_PER_EMAIL = 30;
 const LOCKOUT_DURATION = 15 * 60 * 1000; // 15 minutes
+const MAX_LOGIN_BUCKETS = 10000;
 
-function checkLoginRateLimit(email) {
+function loginBucketKeys(email, ip) {
+  const e = String(email || '').trim().toLowerCase();
+  const i = String(ip || 'unknown');
+  return [
+    { key: `pair:${e}|${i}`, max: MAX_LOGIN_ATTEMPTS },
+    { key: `ip:${i}`, max: MAX_LOGIN_ATTEMPTS_PER_IP },
+    { key: `email:${e}`, max: MAX_LOGIN_ATTEMPTS_PER_EMAIL },
+  ];
+}
+
+function checkLoginRateLimit(email, ip) {
   const now = Date.now();
-  const record = loginAttempts.get(email);
-  if (!record || now > record.resetAt) {
-    return { allowed: true };
-  }
-  if (record.count >= MAX_LOGIN_ATTEMPTS) {
-    const remainingMs = record.resetAt - now;
-    const remainingMin = Math.ceil(remainingMs / 60000);
-    return { allowed: false, remainingMin };
+  for (const { key, max } of loginBucketKeys(email, ip)) {
+    const record = loginAttempts.get(key);
+    if (!record || now > record.resetAt) continue;
+    if (record.count >= max) {
+      return { allowed: false, remainingMin: Math.ceil((record.resetAt - now) / 60000) };
+    }
   }
   return { allowed: true };
 }
 
-function recordLoginAttempt(email, success) {
+function recordLoginAttempt(email, success, ip) {
   const now = Date.now();
+  const buckets = loginBucketKeys(email, ip);
   if (success) {
-    loginAttempts.delete(email);
+    // Clear the account-scoped buckets. The ip bucket keeps its count: one
+    // good login from a shared/spraying network must not reset the spray
+    // budget for every other account.
+    loginAttempts.delete(buckets[0].key);
+    loginAttempts.delete(buckets[2].key);
     return;
   }
-  const record = loginAttempts.get(email) || { count: 0, resetAt: now + LOCKOUT_DURATION };
-  record.count += 1;
-  record.resetAt = now + LOCKOUT_DURATION;
-  loginAttempts.set(email, record);
+  // Bound memory: an attacker rotating emails/IPs must not grow this map
+  // without limit. Expired buckets go first; beyond the cap new buckets
+  // simply are not tracked (the authLimiter IP window still applies).
+  if (loginAttempts.size >= MAX_LOGIN_BUCKETS) {
+    for (const [key, record] of loginAttempts) {
+      if (now > record.resetAt) loginAttempts.delete(key);
+    }
+  }
+  for (const { key } of buckets) {
+    if (!loginAttempts.has(key) && loginAttempts.size >= MAX_LOGIN_BUCKETS) continue;
+    const record = loginAttempts.get(key) || { count: 0, resetAt: now + LOCKOUT_DURATION };
+    record.count += 1;
+    record.resetAt = now + LOCKOUT_DURATION;
+    loginAttempts.set(key, record);
+  }
 }
 
 // Cleanup stale entries every 30 minutes. unref'd (like every other timer in
@@ -43,8 +81,8 @@ function recordLoginAttempt(email, success) {
 // exit.
 setInterval(() => {
   const now = Date.now();
-  for (const [email, record] of loginAttempts) {
-    if (now > record.resetAt) loginAttempts.delete(email);
+  for (const [key, record] of loginAttempts) {
+    if (now > record.resetAt) loginAttempts.delete(key);
   }
 }, 30 * 60 * 1000).unref?.();
 
@@ -202,11 +240,11 @@ async function registerUser(email, password, name, db) {
   return { id, email, name, avatar_url: avatarUrl };
 }
 
-async function loginUser(email, password) {
+async function loginUser(email, password, { ip } = {}) {
   email = String(email || '').trim().toLowerCase();
   if (typeof password !== 'string' || !password) return { error: 'Invalid email or password' };
   // Check rate limit
-  const rateCheck = checkLoginRateLimit(email);
+  const rateCheck = checkLoginRateLimit(email, ip);
   if (!rateCheck.allowed) {
     return { error: `Too many login attempts. Please try again in ${rateCheck.remainingMin} minutes.` };
   }
@@ -215,14 +253,14 @@ async function loginUser(email, password) {
   if (!user) {
     // Dummy verify so unknown-email timing matches wrong-password timing.
     try { verifyPassword(password, '$2a$12$invalidinvalidinvalidinvalidinvalidinvalidinvalidinv'); } catch { }
-    recordLoginAttempt(email, false);
+    recordLoginAttempt(email, false, ip);
     return { error: 'Invalid email or password' };
   }
   if (!verifyPassword(password, user.password_hash)) {
-    recordLoginAttempt(email, false);
+    recordLoginAttempt(email, false, ip);
     return { error: 'Invalid email or password' };
   }
-  recordLoginAttempt(email, true);
+  recordLoginAttempt(email, true, ip);
   const session = await createSession(user.id);
   return {
     token: session.token,
@@ -242,4 +280,4 @@ async function cleanupExpiredSessions() {
 // Run cleanup every hour
 setInterval(cleanupExpiredSessions, 60 * 60 * 1000).unref?.();
 
-module.exports = { authMiddleware, registerUser, loginUser, destroySession, getSession, cleanupExpiredSessions, createSession, hashSessionToken, parseCookies, getRequestToken, setSessionCookies, clearSessionCookies, csrfValid, SESSION_COOKIE, CSRF_COOKIE };
+module.exports = { authMiddleware, registerUser, loginUser, checkLoginRateLimit, recordLoginAttempt, verifyPassword, destroySession, getSession, cleanupExpiredSessions, createSession, hashSessionToken, parseCookies, getRequestToken, setSessionCookies, clearSessionCookies, csrfValid, SESSION_COOKIE, CSRF_COOKIE };

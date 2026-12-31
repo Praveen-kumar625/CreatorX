@@ -7,6 +7,7 @@ import { useToast } from '../components/Toast';
 import { useI18n } from '../i18n';
 import { usePermissions } from '../PermissionContext';
 import { BarChart3, Bot, LoaderCircle } from 'lucide-react';
+import ErrorCard from '../components/ErrorCard';
 
 function ScoreBadge({ score }) {
   const color = score >= 80 ? 'var(--success)' : score >= 60 ? 'var(--warning)' : 'var(--danger)';
@@ -31,15 +32,18 @@ export default function CampaignDetail() {
   const [selected, setSelected] = useState(new Set());
   const [collecting, setCollecting] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(null);
+  const [kolsError, setKolsError] = useState(null);
   const [sortBy, setSortBy] = useState('ai_score');
   const toast = useToast();
 
   const loadData = async () => {
-    try {
-      const [c, k] = await Promise.all([api.getCampaign(id), api.getKols(id, filter)]);
-      setCampaign(c);
-      setKols(k);
-    } catch (e) { console.error(e); }
+    setLoading(true);
+    const [c, k] = await Promise.allSettled([api.getCampaign(id), api.getKols(id, filter)]);
+    if (c.status === 'fulfilled') { setCampaign(c.value); setLoadError(null); }
+    else setLoadError(c.reason);
+    if (k.status === 'fulfilled') { setKols(k.value); setKolsError(null); }
+    else setKolsError(k.reason);
     setLoading(false);
   };
 
@@ -50,7 +54,7 @@ export default function CampaignDetail() {
       if (filter.status) params.status = filter.status;
       if (filter.platform) params.platform = filter.platform;
       if (filter.search) params.search = filter.search;
-      api.getKols(id, params).then(setKols).catch(console.error);
+      api.getKols(id, params).then(k => { setKols(k); setKolsError(null); }).catch(setKolsError);
     }
   }, [filter]);
 
@@ -92,6 +96,8 @@ export default function CampaignDetail() {
   };
 
   if (loading) return <div className="page-container"><p>{t('campaigns.loading_detail')}</p></div>;
+  // Fetch failure is not "campaign not found".
+  if (!campaign && loadError) return <div className="page-container"><ErrorCard error={loadError} onRetry={loadData} /></div>;
   if (!campaign) return <div className="page-container"><p>{t('campaigns.not_found')}</p></div>;
 
   const stats = {
@@ -201,7 +207,9 @@ export default function CampaignDetail() {
           )}
         </div>
 
-        {sortedKols.length === 0 ? (
+        {kolsError && sortedKols.length === 0 ? (
+          <ErrorCard error={kolsError} onRetry={loadData} compact />
+        ) : sortedKols.length === 0 ? (
           <div className="empty-state">
             <h4>{t('campaigns.empty_kols')}</h4>
             <p>{t('campaigns.empty_kols_hint')}</p>

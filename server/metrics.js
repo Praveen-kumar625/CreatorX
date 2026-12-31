@@ -19,11 +19,18 @@
 // In-process counter store. Keys are metric_name + labels combined.
 const counters = new Map();
 
+// Prometheus label values must escape backslash, quote and newline —
+// an unescaped value (e.g. a provider/model name) would corrupt the
+// exposition or inject extra metric lines.
+function escapeLabel(value) {
+  return String(value).replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\n');
+}
+
 function counterKey(name, labels) {
   if (!labels || Object.keys(labels).length === 0) return name;
   const parts = Object.entries(labels)
     .sort(([a], [b]) => a.localeCompare(b))
-    .map(([k, v]) => `${k}="${String(v).replace(/"/g, '\\"')}"`);
+    .map(([k, v]) => `${k}="${escapeLabel(v)}"`);
   return `${name}{${parts.join(',')}}`;
 }
 
@@ -112,14 +119,14 @@ function render({ jobQueueStats, llmStats }) {
     lines.push('# HELP CreatorX_llm_calls_total LLM calls by provider/model.');
     lines.push('# TYPE CreatorX_llm_calls_total counter');
     for (const [provider, p] of Object.entries(llmStats.byProvider || {})) {
-      lines.push(`CreatorX_llm_calls_total{provider="${provider}"} ${p.calls || 0}`);
+      lines.push(`CreatorX_llm_calls_total{provider="${escapeLabel(provider)}"} ${p.calls || 0}`);
     }
 
     lines.push('# HELP CreatorX_llm_tokens_total Tokens consumed by provider, by direction.');
     lines.push('# TYPE CreatorX_llm_tokens_total counter');
     for (const [provider, p] of Object.entries(llmStats.byProvider || {})) {
-      lines.push(`CreatorX_llm_tokens_total{provider="${provider}",direction="input"} ${p.inputTokens || 0}`);
-      lines.push(`CreatorX_llm_tokens_total{provider="${provider}",direction="output"} ${p.outputTokens || 0}`);
+      lines.push(`CreatorX_llm_tokens_total{provider="${escapeLabel(provider)}",direction="input"} ${p.inputTokens || 0}`);
+      lines.push(`CreatorX_llm_tokens_total{provider="${escapeLabel(provider)}",direction="output"} ${p.outputTokens || 0}`);
     }
   }
 
@@ -133,24 +140,48 @@ function render({ jobQueueStats, llmStats }) {
 
 /**
  * Express route handler. Validates the bearer token (header only; query
- * tokens leak into logs) and renders the
- * exposition. Returns 503 if METRICS_TOKEN env var is not set (dev safety).
+ * tokens leak into logs) and renders the exposition. Returns 503 if
+ * METRICS_TOKEN is unset or too short (dev safety / weak-token refusal).
  */
+const MIN_TOKEN_LENGTH = 16;
+
+function tokenMatches(provided, expected) {
+  // Hash both sides first: timingSafeEqual needs equal-length buffers, and
+  // comparing raw strings leaks the expected length via the length check
+  // and throws when a same-character-length token has a different byte
+  // length (e.g. multibyte characters). Digests are always 32 bytes.
+  const crypto = require('crypto');
+  const digest = (v) => crypto.createHash('sha256').update(String(v), 'utf8').digest();
+  return crypto.timingSafeEqual(digest(provided), digest(expected));
+}
+
 function metricsHandler({ jobQueue, llm }) {
   return async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
     const expected = process.env.METRICS_TOKEN;
-    if (!expected) return res.status(503).json({ error: 'Metrics not configured. Set METRICS_TOKEN env.' });
+    if (!expected || expected.length < MIN_TOKEN_LENGTH) {
+      return res.status(503).json({
+        error: `Metrics not configured. Set METRICS_TOKEN env to a random string of at least ${MIN_TOKEN_LENGTH} characters (openssl rand -hex 32).`,
+      });
+    }
 
-    const provided = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
-    const crypto = require('crypto');
-    const ok = provided.length === expected.length && crypto.timingSafeEqual(Buffer.from(provided), Buffer.from(expected));
-    if (!ok) return res.status(401).json({ error: 'Invalid token' });
+    const match = /^Bearer\s+(.+)$/i.exec(req.headers.authorization || '');
+    if (!match || !tokenMatches(match[1].trim(), expected)) {
+      res.setHeader('WWW-Authenticate', 'Bearer');
+      return res.status(401).json({ error: 'Invalid token' });
+    }
 
     // BullMQ's getStats() is async (Redis roundtrip); the in-process queue's
-    // is sync. Awaiting handles both backends.
-    const jobQueueStats = jobQueue && typeof jobQueue.getStats === 'function'
-      ? await jobQueue.getStats()
-      : null;
+    // is sync. Awaiting handles both backends. A stats failure must not take
+    // the whole scrape down — render without the queue gauges instead.
+    let jobQueueStats = null;
+    try {
+      jobQueueStats = jobQueue && typeof jobQueue.getStats === 'function'
+        ? await jobQueue.getStats()
+        : null;
+    } catch {
+      jobQueueStats = null;
+    }
     res.setHeader('Content-Type', 'text/plain; version=0.0.4; charset=utf-8');
     res.send(render({
       jobQueueStats,

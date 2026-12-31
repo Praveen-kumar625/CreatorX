@@ -75,6 +75,19 @@ function parseByokHeaders(headers = {}) {
   return { provider, apiKey, model: model || BYOK_PROVIDERS[provider].defaultModel, baseUrl: safeBaseUrl };
 }
 function runWithByok(config, fn) { return config ? byokContext.run(config, fn) : fn(); }
+
+// Tenant scope for the response cache. Prompts routinely embed workspace-
+// private data (creator emails, campaign briefs), so a cache keyed only on
+// the prompt lets one workspace probe/serve another's cached answer — and
+// a hit is free, so it also dodges usage metering. The workspace middleware
+// sets this per request (index.js); background callers that know their
+// workspace pass `workspaceId` to complete() or wrap in runWithTenant().
+// No scope = no caching: fail closed rather than share across tenants.
+const tenantContext = new AsyncLocalStorage();
+function runWithTenant(workspaceId, fn) {
+  return workspaceId ? tenantContext.run(String(workspaceId), fn) : fn();
+}
+function currentTenant() { return tenantContext.getStore() || null; }
 function currentByok() { return byokContext.getStore() || null; }
 function envProvider() {
   if (process.env.LLM_DEFAULT_PROVIDER && BYOK_PROVIDERS[process.env.LLM_DEFAULT_PROVIDER]) return process.env.LLM_DEFAULT_PROVIDER;
@@ -182,10 +195,14 @@ function computeCostCents(model, inputTokens, outputTokens) {
   return Math.round((inputTokens * p.input + outputTokens * p.output) / 1_000_000);
 }
 
-function cacheKey(provider, model, messages, tools, system, maxTokens) {
+function cacheKey(provider, model, messages, tools, system, maxTokens, scope) {
   // Aegis: full-request SHA-256 key. The old 32-bit hash omitted the
   // system prompt, so different instructions could share a cached answer.
-  const raw = JSON.stringify({ provider, model, messages, tools, system, maxTokens });
+  // `scope` is the tenant (workspace id): identical prompts from two
+  // workspaces are different cache entries. Hashed into the key so the
+  // workspace id itself does not sit in Redis keyspace listings.
+  const tenant = scope || currentTenant() || 'unscoped';
+  const raw = JSON.stringify({ tenant, provider, model, messages, tools, system, maxTokens });
   return `llm:${provider}:${model}:${require('crypto').createHash('sha256').update(raw).digest('hex')}`;
 }
 
@@ -455,6 +472,8 @@ async function complete({
   maxTokens,
   temperature,
   cache = true,
+  workspaceId,
+  cacheScope,
 }) {
   const { provider: effectiveProvider, model: effectiveModel } = resolveTarget({ provider, model });
   if (!effectiveProvider) {
@@ -462,8 +481,9 @@ async function complete({
   }
 
   // Caching — skip when temperature > 0 and no explicit opt-in
-  const shouldCache = cache && !currentByok() && (temperature === undefined || temperature === 0);
-  const cKey = shouldCache ? cacheKey(effectiveProvider, effectiveModel, messages, tools, system, maxTokens) : null;
+  const tenantScope = cacheScope || workspaceId || currentTenant();
+  const shouldCache = cache && !currentByok() && !!tenantScope && (temperature === undefined || temperature === 0);
+  const cKey = shouldCache ? cacheKey(effectiveProvider, effectiveModel, messages, tools, system, maxTokens, tenantScope) : null;
   if (cKey) {
     // Aegis: Redis cache get/set are async; a Promise is truthy and was
     // being returned as a cache hit with no text.
@@ -575,6 +595,8 @@ module.exports = {
   complete,
   parseByokHeaders,
   runWithByok,
+  runWithTenant,
+  currentTenant,
   providerCatalog,
   testByok,
   SETUP_MESSAGE,

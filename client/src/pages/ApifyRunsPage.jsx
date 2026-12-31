@@ -4,6 +4,7 @@ import { api } from '../api/client';
 import { useAuth } from '../AuthContext';
 import { useToast } from '../components/Toast';
 import { useI18n } from '../i18n';
+import ErrorCard from '../components/ErrorCard';
 
 // Platform-admin only. Lists recent Apify actor invocations from the
 // apify_runs table — start time, duration, status, error. Useful for ops
@@ -19,6 +20,7 @@ export default function ApifyRunsPage() {
   const [statusFilter, setStatusFilter] = useState('');
   const [reaping, setReaping] = useState(false);
   const [thresholdMin, setThresholdMin] = useState(null);
+  const [loadError, setLoadError] = useState(null);
 
   const isPlatformAdmin = user?.role === 'admin';
 
@@ -31,9 +33,10 @@ export default function ApifyRunsPage() {
       if (statusFilter) params.status = statusFilter;
       const r = await api.listApifyRuns(params);
       setRuns(r.runs || []);
+      setLoadError(null);
       if (r.threshold_minutes) setThresholdMin(r.threshold_minutes);
     } catch (e) {
-      toast.error(e.message);
+      setLoadError(e);
     }
     setLoading(false);
   }
@@ -128,6 +131,8 @@ export default function ApifyRunsPage() {
 
         {loading ? (
           <div className="empty-state"><p>{t('common.loading')}</p></div>
+        ) : loadError && runs.length === 0 ? (
+          <ErrorCard error={loadError} onRetry={loadRuns} compact />
         ) : runs.length === 0 ? (
           <div className="empty-state"><p>{t('apify.no_runs')}</p></div>
         ) : (

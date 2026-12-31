@@ -61,7 +61,9 @@ describe('AgentsPage — loadAll partial failure', () => {
     api.listAgentRuns.mockRejectedValue(new Error('runs down'));
     renderPage();
     expect(await screen.findByText('Research Agent')).toBeInTheDocument();
-    await waitFor(() => expect(toastSpies.error).toHaveBeenCalledWith(expect.stringContaining('runs down')));
+    // Section error, not the "no runs yet" empty state and not toast-only.
+    expect(await screen.findByText('runs down')).toBeInTheDocument();
+    expect(screen.queryByText(/No agent runs yet|recent_empty/)).toBeNull();
   });
 });
 

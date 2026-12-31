@@ -42,7 +42,7 @@ const compression = require('compression');
 const path = require('path');
 const { query, queryOne, exec, transaction, initializeDatabase, usePostgres, getQueryStats, scoped } = require('./database');
 const { v4: uuidv4 } = require('uuid');
-const { authMiddleware, registerUser, loginUser, destroySession, getSession, getRequestToken, setSessionCookies, clearSessionCookies, csrfValid } = require('./auth');
+const { authMiddleware, registerUser, loginUser, verifyPassword, checkLoginRateLimit, recordLoginAttempt, destroySession, getSession, getRequestToken, setSessionCookies, clearSessionCookies, csrfValid } = require('./auth');
 const authGoogle = require('./auth-google');
 // Stripe billing intentionally removed — all features are free for invited users.
 const { workspaceContext, listUserWorkspaces, getDefaultWorkspaceId, findMembership, resolveWorkspaceId } = require('./workspace-middleware');
@@ -325,6 +325,21 @@ const EMAIL_SEND_WORKSPACE_RPM = parseInt(process.env.EMAIL_SEND_WORKSPACE_RPM) 
 // Shared by the middleware and batch-send's consume() call — both must name
 // the same bucket or the batch reservation lands somewhere nobody checks.
 const SEND_EMAIL_WS_LIMITER = 'send-email-workspace';
+// Expensive operations: LLM/agent runs (token spend), scraping/Apify
+// fan-out, external publishing, URL fetching. These had NO cap at all —
+// only auth/discovery/export/email were limited — so one editor account
+// could loop agent runs or pipeline starts and burn the deployment's
+// provider quota. Keyed per workspace+user (not IP: these are
+// authenticated, and a shared office NAT must not throttle everyone).
+const expensiveKey = (req) => `ws:${req.workspace?.id || 'anon'}:user:${req.user?.id || 'anon'}`;
+const agentLimiter = rateLimit({
+  name: 'agent-run', max: parseInt(process.env.AGENT_RUN_RPM) || 20, windowMs: 60 * 1000,
+  keyFn: expensiveKey, message: 'AI/agent rate limit reached — try again shortly',
+});
+const expensiveLimiter = rateLimit({
+  name: 'expensive-ops', max: parseInt(process.env.EXPENSIVE_OPS_RPM) || 10, windowMs: 60 * 1000,
+  keyFn: expensiveKey, message: 'Rate limit reached for this operation — try again shortly',
+});
 const sendEmailWorkspaceLimiter = rateLimit({
   name: SEND_EMAIL_WS_LIMITER,
   max: EMAIL_SEND_WORKSPACE_RPM,
@@ -453,7 +468,7 @@ app.post(`${BASE_PATH}/api/auth/login`, authLimiter, async (req, res) => {
   try {
     const { email, password } = req.body;
     if (!email || !password) return res.status(400).json({ error: 'Email and password are required' });
-    const result = await loginUser(email, password);
+    const result = await loginUser(email, password, { ip: req.ip });
     if (result.error) return res.status(401).json({ error: result.error });
 
     // Safety net: if the user has zero workspaces (e.g. orphaned account),
@@ -696,10 +711,9 @@ app.post(`${BASE_PATH}/api/workspaces`, authMiddleware, async (req, res) => {
 // Update workspace (admin of that workspace only)
 app.patch(`${BASE_PATH}/api/workspaces/:id`, authMiddleware, async (req, res) => {
   try {
-    const membership = await queryOne(
-      'SELECT role FROM workspace_members WHERE workspace_id = ? AND user_id = ?',
-      [req.params.id, req.user.id]
-    );
+    // findMembership joins workspaces.deleted_at IS NULL: a soft-deleted
+    // workspace must not resolve on these manual routes either.
+    const membership = await findMembership(req.params.id, req.user.id);
     if (!membership) return res.status(404).json({ error: 'Workspace not found' });
     if (membership.role !== 'admin') return res.status(403).json({ error: 'Only admins can edit workspace' });
     const { name, plan } = req.body;
@@ -709,7 +723,7 @@ app.patch(`${BASE_PATH}/api/workspaces/:id`, authMiddleware, async (req, res) =>
     if (plan !== undefined) { updates.push('plan = ?'); params.push(plan); }
     if (updates.length === 0) return res.status(400).json({ error: 'Nothing to update' });
     params.push(req.params.id);
-    await exec(`UPDATE workspaces SET ${updates.join(', ')} WHERE id = ?`, params);
+    await exec(`UPDATE workspaces SET ${updates.join(', ')} WHERE id = ? AND deleted_at IS NULL`, params);
     res.json({ success: true });
   } catch (e) {
     res.status(500).json({ error: safeError(e) });
@@ -721,21 +735,20 @@ app.patch(`${BASE_PATH}/api/workspaces/:id`, authMiddleware, async (req, res) =>
 // are preserved on the server side — callers don't need to send the full blob.
 app.patch(`${BASE_PATH}/api/workspaces/:id/settings`, authMiddleware, async (req, res) => {
   try {
-    const membership = await queryOne(
-      'SELECT role FROM workspace_members WHERE workspace_id = ? AND user_id = ?',
-      [req.params.id, req.user.id]
-    );
+    // findMembership joins workspaces.deleted_at IS NULL: a soft-deleted
+    // workspace must not resolve on these manual routes either.
+    const membership = await findMembership(req.params.id, req.user.id);
     if (!membership) return res.status(404).json({ error: 'Workspace not found' });
     if (membership.role !== 'admin') return res.status(403).json({ error: 'Only admins can edit workspace settings' });
     const patch = req.body || {};
     if (typeof patch !== 'object' || Array.isArray(patch)) {
       return res.status(400).json({ error: 'Body must be an object' });
     }
-    const row = await queryOne('SELECT settings FROM workspaces WHERE id = ?', [req.params.id]);
+    const row = await queryOne('SELECT settings FROM workspaces WHERE id = ? AND deleted_at IS NULL', [req.params.id]);
     let current = {};
     try { current = row?.settings ? JSON.parse(row.settings) : {}; } catch { current = {}; }
     const merged = { ...current, ...patch };
-    await exec('UPDATE workspaces SET settings = ? WHERE id = ?', [JSON.stringify(merged), req.params.id]);
+    await exec('UPDATE workspaces SET settings = ? WHERE id = ? AND deleted_at IS NULL', [JSON.stringify(merged), req.params.id]);
     res.json({ success: true, settings: merged });
   } catch (e) {
     res.status(500).json({ error: safeError(e) });
@@ -745,10 +758,11 @@ app.patch(`${BASE_PATH}/api/workspaces/:id/settings`, authMiddleware, async (req
 // Soft-delete workspace (owner only). Sets deleted_at; data retained for 30 days.
 app.delete(`${BASE_PATH}/api/workspaces/:id`, authMiddleware, async (req, res) => {
   try {
-    const ws = await queryOne('SELECT owner_user_id FROM workspaces WHERE id = ?', [req.params.id]);
-    if (!ws) return res.status(404).json({ error: 'Workspace not found' });
-    if (ws.owner_user_id !== req.user.id) return res.status(403).json({ error: 'Only the owner can delete' });
-    await exec('UPDATE workspaces SET deleted_at = CURRENT_TIMESTAMP WHERE id = ?', [req.params.id]);
+    const ws = await queryOne('SELECT owner_user_id FROM workspaces WHERE id = ? AND deleted_at IS NULL', [req.params.id]);
+    // Uniform 404: nonexistent, already soft-deleted, and not-yours must be
+    // indistinguishable, or this route is a workspace-existence oracle.
+    if (!ws || ws.owner_user_id !== req.user.id) return res.status(404).json({ error: 'Workspace not found' });
+    await exec('UPDATE workspaces SET deleted_at = CURRENT_TIMESTAMP WHERE id = ? AND deleted_at IS NULL', [req.params.id]);
     res.json({ success: true });
   } catch (e) {
     res.status(500).json({ error: safeError(e) });
@@ -758,10 +772,9 @@ app.delete(`${BASE_PATH}/api/workspaces/:id`, authMiddleware, async (req, res) =
 // List workspace members
 app.get(`${BASE_PATH}/api/workspaces/:id/members`, authMiddleware, async (req, res) => {
   try {
-    const membership = await queryOne(
-      'SELECT role FROM workspace_members WHERE workspace_id = ? AND user_id = ?',
-      [req.params.id, req.user.id]
-    );
+    // findMembership joins workspaces.deleted_at IS NULL: a soft-deleted
+    // workspace must not resolve on these manual routes either.
+    const membership = await findMembership(req.params.id, req.user.id);
     if (!membership) return res.status(404).json({ error: 'Workspace not found' });
     const result = await query(
       `SELECT u.id, u.email, u.name, u.avatar_url, wm.role, wm.joined_at, wm.invited_by
@@ -780,37 +793,35 @@ app.get(`${BASE_PATH}/api/workspaces/:id/members`, authMiddleware, async (req, r
 // Invite a user (by email) into a workspace. Admin only.
 app.post(`${BASE_PATH}/api/workspaces/:id/members`, authMiddleware, async (req, res) => {
   try {
-    const myMembership = await queryOne(
-      'SELECT role FROM workspace_members WHERE workspace_id = ? AND user_id = ?',
-      [req.params.id, req.user.id]
-    );
+    const myMembership = await findMembership(req.params.id, req.user.id);
     if (!myMembership) return res.status(404).json({ error: 'Workspace not found' });
     if (myMembership.role !== 'admin') return res.status(403).json({ error: 'Only admins can invite' });
 
-    const { email, role = 'editor' } = req.body;
-    if (!email) return res.status(400).json({ error: 'Email is required' });
+    const email = normalizeEmailInput(req.body?.email);
+    const { role = 'editor' } = req.body || {};
+    if (!email) return res.status(400).json({ error: 'A valid email is required' });
     if (!['admin', 'editor', 'viewer'].includes(role)) {
       return res.status(400).json({ error: 'Invalid role' });
     }
 
-    const invitee = await queryOne('SELECT id FROM users WHERE email = ?', [email]);
+    // Already a member of THIS workspace: the admin can see the member list
+    // anyway, so this reveals nothing new.
+    const already = await queryOne(
+      `SELECT 1 as x FROM workspace_members wm JOIN users u ON u.id = wm.user_id
+       WHERE wm.workspace_id = ? AND LOWER(u.email) = ?`,
+      [req.params.id, email]
+    );
+    if (already) return res.status(409).json({ error: 'Already a member' });
 
-    if (invitee) {
-      // Existing user: add directly as member (no invitation flow needed).
-      const existing = await queryOne(
-        'SELECT 1 as x FROM workspace_members WHERE workspace_id = ? AND user_id = ?',
-        [req.params.id, invitee.id]
-      );
-      if (existing) return res.status(409).json({ error: 'Already a member' });
-
-      await exec(
-        'INSERT INTO workspace_members (workspace_id, user_id, role, invited_by) VALUES (?, ?, ?, ?)',
-        [req.params.id, invitee.id, role, req.user.id]
-      );
-      return res.json({ success: true, user_id: invitee.id, role, kind: 'existing_user' });
-    }
-
-    // Unregistered email: create an invitation token. Admin shares the
+    // Everyone else gets an invitation they must accept — including people
+    // who already have an account. The old path added existing users
+    // directly (no consent: anyone could be dropped into a workspace, with
+    // its data and notifications, by any admin who knew their email) and
+    // answered kind:'existing_user' + user_id vs kind:'new_invitation',
+    // which made this route an account-existence oracle. The response below
+    // is now identical either way; acceptance proves control of the
+    // account (password) or creates it.
+    // Create an invitation token. Admin shares the
     // PLAINTEXT token in the link; we store only its sha256 hash. A DB leak
     // therefore cannot enumerate active invitations (audit S-5).
     const token = crypto.randomBytes(32).toString('hex');
@@ -830,7 +841,7 @@ app.post(`${BASE_PATH}/api/workspaces/:id/members`, authMiddleware, async (req, 
     let emailSent = false;
     let emailError = null;
     try {
-      const ws = await queryOne('SELECT name FROM workspaces WHERE id = ?', [req.params.id]);
+      const ws = await queryOne('SELECT name FROM workspaces WHERE id = ? AND deleted_at IS NULL', [req.params.id]);
       const inviterName = req.user.name || req.user.email || 'A teammate';
       const wsName = ws?.name || 'a workspace';
       const subject = `${inviterName} invited you to ${wsName} on CreatorX`;
@@ -839,7 +850,7 @@ app.post(`${BASE_PATH}/api/workspaces/:id/members`, authMiddleware, async (req, 
         ``,
         `${inviterName} (${req.user.email}) invited you to join "${wsName}" on CreatorX as ${role}.`,
         ``,
-        `Click the link below to set your password and accept the invitation:`,
+        `Click the link below to accept the invitation (sign in with your existing password, or set one if you are new):`,
         link,
         ``,
         `This link is single-use and expires on ${new Date(expiresAt).toLocaleDateString()}.`,
@@ -877,7 +888,7 @@ app.get(`${BASE_PATH}/api/invitations/:token`, async (req, res) => {
   try {
     const row = await queryOne(
       `SELECT i.email, i.role, i.expires_at, i.accepted_at, w.name AS workspace_name
-       FROM invitations i JOIN workspaces w ON i.workspace_id = w.id
+       FROM invitations i JOIN workspaces w ON i.workspace_id = w.id AND w.deleted_at IS NULL
        WHERE i.token = ?`,
       [hashInviteToken(req.params.token)]
     );
@@ -901,22 +912,62 @@ app.post(`${BASE_PATH}/api/invitations/:token/accept`, authLimiter, async (req, 
   try {
     const { password, name } = req.body || {};
     if (!password || !name) return res.status(400).json({ error: 'password and name are required' });
-    { const pwErr = passwordError(password); if (pwErr) return res.status(400).json({ error: pwErr }); }
+    // Strength policy applies only when CREATING an account (below). An
+    // existing user consenting with their current password must not be
+    // rejected for a legacy password that predates the policy.
 
     const invite = await queryOne(
-      'SELECT id, workspace_id, email, role, expires_at, accepted_at FROM invitations WHERE token = ?',
+      `SELECT i.id, i.workspace_id, i.email, i.role, i.expires_at, i.accepted_at
+       FROM invitations i JOIN workspaces w ON w.id = i.workspace_id AND w.deleted_at IS NULL
+       WHERE i.token = ?`,
       [hashInviteToken(req.params.token)]
     );
     if (!invite) return res.status(404).json({ error: 'Invitation not found', code: 'INVITE_NOT_FOUND' });
     if (invite.accepted_at) return res.status(410).json({ error: 'Invitation already used', code: 'INVITE_USED' });
     if (new Date(invite.expires_at) < new Date()) return res.status(410).json({ error: 'Invitation expired', code: 'INVITE_EXPIRED' });
 
-    // Reject if the email was registered elsewhere after the invite was sent.
-    // We could silently fall through to "just log in", but the safer UX is to
-    // surface the conflict so the admin can fix it.
-    const existing = await queryOne('SELECT id FROM users WHERE email = ?', [invite.email]);
-    if (existing) return res.status(409).json({ error: 'An account with this email already exists — log in instead', code: 'EMAIL_EXISTS' });
+    // Existing account: acceptance is consent, proved by the account's own
+    // password (the accept page already collects one). Wrong password is a
+    // generic 401 and counts toward the login lockout, so an invitation
+    // link cannot be used as a password-guessing oracle either.
+    const existing = await queryOne('SELECT id, password_hash FROM users WHERE LOWER(email) = LOWER(?)', [invite.email]);
+    if (existing) {
+      const rateCheck = checkLoginRateLimit(invite.email, req.ip);
+      if (!rateCheck.allowed) {
+        return res.status(429).json({ error: `Too many attempts. Please try again in ${rateCheck.remainingMin} minutes.` });
+      }
+      if (!existing.password_hash || !verifyPassword(password, existing.password_hash)) {
+        recordLoginAttempt(invite.email, false, req.ip);
+        return res.status(401).json({ error: 'Invalid email or password' });
+      }
+      recordLoginAttempt(invite.email, true, req.ip);
+      try {
+        await transaction(async (tx) => {
+          const claimed = await tx.exec(
+            'UPDATE invitations SET accepted_at = CURRENT_TIMESTAMP, accepted_user_id = ? WHERE id = ? AND accepted_at IS NULL',
+            [existing.id, invite.id]
+          );
+          if (!claimed || claimed.rowCount !== 1) {
+            throw Object.assign(new Error('Invitation already used'), { code: 'INVITE_USED' });
+          }
+          const inviter = await tx.queryOne('SELECT invited_by FROM invitations WHERE id=?', [invite.id]);
+          await tx.exec(
+            `INSERT INTO workspace_members (workspace_id, user_id, role, invited_by) VALUES (?, ?, ?, ?)
+             ON CONFLICT (workspace_id, user_id) DO NOTHING`,
+            [invite.workspace_id, existing.id, invite.role, inviter?.invited_by || null]
+          );
+        });
+      } catch (e) {
+        if (e.code === 'INVITE_USED') return res.status(410).json({ error: 'Invitation already used', code: 'INVITE_USED' });
+        throw e;
+      }
+      const login = await loginUser(invite.email, password, { ip: req.ip });
+      if (login.token) setSessionCookies(res, login.token, req);
+      const { token: _existingToken, ...safeExistingLogin } = login;
+      return res.json(safeExistingLogin);
+    }
 
+    { const pwErr = passwordError(password); if (pwErr) return res.status(400).json({ error: pwErr }); }
     // One transaction: claim the invitation atomically, create the user,
     // add the membership. Previously these were independent writes — two
     // concurrent accepts both passed the accepted_at check above, and a
@@ -985,7 +1036,7 @@ app.post(`${BASE_PATH}/api/invite-codes`, authMiddleware, requirePlatformAdmin, 
     const uses = parseInt(maxUses, 10);
     if (!Number.isFinite(uses) || uses < 1 || uses > 1000) return res.status(400).json({ error: 'maxUses must be between 1 and 1000' });
 
-    const ws = await queryOne('SELECT id FROM workspaces WHERE id = ?', [workspaceId]);
+    const ws = await queryOne('SELECT id FROM workspaces WHERE id = ? AND deleted_at IS NULL', [workspaceId]);
     if (!ws) return res.status(404).json({ error: 'Workspace not found' });
 
     let expiresAt = null;
@@ -1135,7 +1186,7 @@ app.get(`${BASE_PATH}/api/invite-codes/lookup/:code`, inviteLookupLimiter, async
     }
     const ic = await queryOne(
       `SELECT ic.id, ic.code, ic.role, ic.max_uses, ic.used_count, ic.expires_at, ic.revoked_at, w.name AS workspace_name
-       FROM invite_codes ic LEFT JOIN workspaces w ON ic.workspace_id = w.id
+       FROM invite_codes ic JOIN workspaces w ON ic.workspace_id = w.id AND w.deleted_at IS NULL
        WHERE ic.code = ?`,
       [code]
     );
@@ -1175,8 +1226,9 @@ app.post(`${BASE_PATH}/api/auth/register-with-code`, authLimiter, async (req, re
     // a SELECT-then-UPDATE-WHERE-used_count<max is the simplest way to keep
     // two concurrent redemptions from over-consuming.
     const ic = await queryOne(
-      `SELECT id, workspace_id, role, max_uses, used_count, expires_at, revoked_at
-       FROM invite_codes WHERE code = ?`,
+      `SELECT ic.id, ic.workspace_id, ic.role, ic.max_uses, ic.used_count, ic.expires_at, ic.revoked_at
+       FROM invite_codes ic JOIN workspaces w ON w.id = ic.workspace_id AND w.deleted_at IS NULL
+       WHERE ic.code = ?`,
       [code]
     );
     if (!ic) return res.status(404).json({ error: 'Invite code not found', code: 'CODE_NOT_FOUND' });
@@ -1241,10 +1293,7 @@ app.post(`${BASE_PATH}/api/auth/register-with-code`, authLimiter, async (req, re
 // Change member role. Admin only.
 app.patch(`${BASE_PATH}/api/workspaces/:id/members/:userId/role`, authMiddleware, async (req, res) => {
   try {
-    const myMembership = await queryOne(
-      'SELECT role FROM workspace_members WHERE workspace_id = ? AND user_id = ?',
-      [req.params.id, req.user.id]
-    );
+    const myMembership = await findMembership(req.params.id, req.user.id);
     if (!myMembership) return res.status(404).json({ error: 'Workspace not found' });
     if (myMembership.role !== 'admin') return res.status(403).json({ error: 'Only admins can change roles' });
 
@@ -1265,10 +1314,7 @@ app.patch(`${BASE_PATH}/api/workspaces/:id/members/:userId/role`, authMiddleware
 // Remove a member. Admin only; cannot remove yourself.
 app.delete(`${BASE_PATH}/api/workspaces/:id/members/:userId`, authMiddleware, async (req, res) => {
   try {
-    const myMembership = await queryOne(
-      'SELECT role FROM workspace_members WHERE workspace_id = ? AND user_id = ?',
-      [req.params.id, req.user.id]
-    );
+    const myMembership = await findMembership(req.params.id, req.user.id);
     if (!myMembership) return res.status(404).json({ error: 'Workspace not found' });
     if (myMembership.role !== 'admin') return res.status(403).json({ error: 'Only admins can remove members' });
     if (req.params.userId === req.user.id) return res.status(400).json({ error: 'Cannot remove yourself — transfer ownership or leave via a separate action' });
@@ -1349,11 +1395,20 @@ app.use(`${BASE_PATH}/api`, (req, res, next) => {
   workspaceContext({ lenient })(req, res, next);
 });
 
+// Tenant scope for the LLM response cache (llm/index.js): everything below
+// runs inside the resolved workspace, so a cached answer can only ever be
+// served back to the workspace whose prompt produced it. Routes that skip
+// workspace context get no scope and therefore no cache.
+app.use(`${BASE_PATH}/api`, (req, res, next) => {
+  if (!req.workspace?.id) return next();
+  return llm.runWithTenant(req.workspace.id, () => next());
+});
+
 // ==================== AI provider (BYOK) ====================
 app.get(`${BASE_PATH}/api/llm/status`, rbac.requirePermission('data.read'), (req, res) => {
   res.json({ configured: llm.isConfigured(), providers: llm.providerCatalog(), setupMessage: llm.SETUP_MESSAGE });
 });
-app.post(`${BASE_PATH}/api/llm/test`, rbac.requirePermission('agent.run'), async (req, res) => {
+app.post(`${BASE_PATH}/api/llm/test`, rbac.requirePermission('agent.run'), agentLimiter, async (req, res) => {
   try { res.json(await llm.testByok()); }
   catch (e) { res.status(e.status || 502).json({ error: safeError(e, 'Provider test failed. Check your key and model.'), code: e.code || 'BYOK_TEST_FAILED' }); }
 });
@@ -1531,7 +1586,7 @@ app.post(`${BASE_PATH}/api/campaigns/:campaignId/kols`, rbac.requirePermission('
 
 // Collect KOLs for a campaign — uses real YouTube Discovery API if configured,
 // falls back to demo sample generator if no API keys are set
-app.post(`${BASE_PATH}/api/campaigns/:campaignId/kols/collect`, rbac.requirePermission('kol.create'), async (req, res) => {
+app.post(`${BASE_PATH}/api/campaigns/:campaignId/kols/collect`, rbac.requirePermission('kol.create'), expensiveLimiter, async (req, res) => {
   try {
     const s = scoped(req.workspace.id);
     const campaign = await s.queryOne(
@@ -1674,7 +1729,7 @@ app.get(`${BASE_PATH}/api/campaigns/:campaignId/contacts`, rbac.requirePermissio
 });
 
 // Generate email for a KOL contact
-app.post(`${BASE_PATH}/api/contacts/generate`, rbac.requirePermission('contact.create'), async (req, res) => {
+app.post(`${BASE_PATH}/api/contacts/generate`, rbac.requirePermission('contact.create'), expensiveLimiter, async (req, res) => {
   try {
     const { kol_id, campaign_id, cooperation_type, price_quote } = req.body;
     const s = scoped(req.workspace.id);
@@ -2496,7 +2551,7 @@ app.get(`${BASE_PATH}/api/pipeline/jobs/:id/thread`, rbac.requirePermission('con
 });
 
 // Batch generate emails for all approved KOLs in a campaign
-app.post(`${BASE_PATH}/api/campaigns/:campaignId/contacts/batch-generate`, rbac.requirePermission('contact.create'), async (req, res) => {
+app.post(`${BASE_PATH}/api/campaigns/:campaignId/contacts/batch-generate`, rbac.requirePermission('contact.create'), expensiveLimiter, async (req, res) => {
   try {
     const { cooperation_type, price_quote } = req.body;
     const workspaceId = req.workspace.id;
@@ -3060,7 +3115,7 @@ app.get(`${BASE_PATH}/api/agents/:id`, rbac.requirePermission('data.read'), (req
 });
 
 // Run an agent. Returns { runId } immediately; use streamAgentRun for events.
-app.post(`${BASE_PATH}/api/agents/:id/run`, rbac.requirePermission('agent.run'), async (req, res) => {
+app.post(`${BASE_PATH}/api/agents/:id/run`, rbac.requirePermission('agent.run'), agentLimiter, async (req, res) => {
   try {
     const agent = agentRuntime.getAgent(req.params.id);
     if (!agent) return res.status(404).json({ error: 'Agent not found' });
@@ -3270,7 +3325,7 @@ app.delete(`${BASE_PATH}/api/content/pieces/:id`, rbac.requirePermission('conten
 // Proxy-fetch a remote URL and return its bytes as a data URL. Used by
 // Content Studio to persist generated images before their source URLs
 // expire. Basic SSRF guards: HTTPS only, no private IPs, 10MB cap.
-app.post(`${BASE_PATH}/api/util/fetch-as-data-url`, rbac.requirePermission('content.create'), async (req, res) => {
+app.post(`${BASE_PATH}/api/util/fetch-as-data-url`, rbac.requirePermission('content.create'), expensiveLimiter, async (req, res) => {
   try {
     const { url } = req.body || {};
     if (!url || typeof url !== 'string') return res.status(400).json({ error: 'url is required' });
@@ -3461,6 +3516,18 @@ app.delete(`${BASE_PATH}/api/connections/data-keys/:name`, rbac.requirePermissio
   } catch (e) { res.status(500).json({ error: safeError(e) }); }
 });
 
+// OAuth callbacks run without auth/workspace middleware: the state row is
+// the only link back to (workspace, user). Membership and permission must
+// be re-checked at callback time, not just at /init — otherwise a member
+// removed (or demoted, or whose workspace was soft-deleted) while the
+// provider consent screen was open still lands a live platform/mailbox
+// credential in that workspace. findMembership joins deleted_at IS NULL.
+async function oauthCallbackStillAuthorized(workspaceId, userId, permission) {
+  if (!workspaceId || !userId) return false;
+  const membership = await findMembership(workspaceId, userId);
+  return !!membership && rbac.hasPermission(membership.role, permission);
+}
+
 // Begin OAuth flow — returns the authorize URL; caller opens it in a new tab
 app.post(`${BASE_PATH}/api/publish/oauth/:provider/init`, rbac.requirePermission('connection.manage'), async (req, res) => {
   try {
@@ -3510,6 +3577,11 @@ app.get(`${BASE_PATH}/api/publish/oauth/:provider/callback`, async (req, res) =>
     );
     if (!row) return res.status(400).send('state mismatch or expired');
     if (row.platform !== provider) return res.status(400).send('platform mismatch');
+    if (!(await oauthCallbackStillAuthorized(row.workspace_id, row.user_id, 'connection.manage'))) {
+      await exec('DELETE FROM oauth_states WHERE state = ?', [state]).catch(() => {});
+      clearOAuthBindingCookie(res, state, req);
+      return res.status(403).send('Workspace access changed since this connection was started — ask a workspace admin to reconnect.');
+    }
 
     const redirect = `${oauthCallbackBase(req)}${BASE_PATH}/api/publish/oauth/${provider}/callback`;
     const workspaceCreds = await oauthClientCreds.getWorkspaceCredentials(queryOne, row.workspace_id, provider);
@@ -3619,7 +3691,7 @@ app.delete(`${BASE_PATH}/api/publish/platforms/:platform`, rbac.requirePermissio
 });
 
 // Direct publish: uses stored platform connection to post for real
-app.post(`${BASE_PATH}/api/publish/direct/:platform`, rbac.requirePermission('content.create'), async (req, res) => {
+app.post(`${BASE_PATH}/api/publish/direct/:platform`, rbac.requirePermission('content.create'), expensiveLimiter, async (req, res) => {
   try {
     const platform = req.params.platform;
     const { text, image_url, title, tags } = req.body;
@@ -4074,7 +4146,7 @@ app.patch(`${BASE_PATH}/api/inbox-messages/:id`, rbac.requirePermission('contact
 // Body: { platform: 'instagram' | 'tiktok', urls: ['...', ...], limit_per?: 50 }
 // Idempotent — the (workspace_id, platform, external_id) unique index prevents
 // dups on re-sync. Returns counts of inserted vs skipped.
-app.post(`${BASE_PATH}/api/inbox-messages/sync-apify`, rbac.requirePermission('data.sync'), async (req, res) => {
+app.post(`${BASE_PATH}/api/inbox-messages/sync-apify`, rbac.requirePermission('data.sync'), expensiveLimiter, async (req, res) => {
   try {
     const commentHarvest = require('./comment-harvest');
     const { platform, urls, limit_per = 50 } = req.body || {};
@@ -4179,7 +4251,7 @@ app.get(`${BASE_PATH}/api/search`, rbac.requirePermission('data.read'), async (r
 // Standalone review harvest (no LLM analysis, returns reviews + rule-based
 // sentiment summary). Cheaper than running review-miner if you just want the
 // raw data. Body: { source: 'steam'|'app-store'|'play-store', app_id, country?, limit? }
-app.post(`${BASE_PATH}/api/reviews/harvest`, rbac.requirePermission('agent.run'), async (req, res) => {
+app.post(`${BASE_PATH}/api/reviews/harvest`, rbac.requirePermission('agent.run'), agentLimiter, async (req, res) => {
   try {
     const reviewHarvest = require('./review-harvest');
     const { source, app_id, country = 'us', limit = 200 } = req.body || {};
@@ -4204,7 +4276,7 @@ app.post(`${BASE_PATH}/api/reviews/harvest`, rbac.requirePermission('agent.run')
 // Returns { plan, cost, runId } once the agent finishes, or 400 on validation /
 // 504 on timeout. The underlying run is still persisted to agent_runs /
 // agent_traces for audit parity with the generic /api/agents/:id/run path.
-app.post(`${BASE_PATH}/api/ads/plan`, rbac.requirePermission('agent.run'), async (req, res) => {
+app.post(`${BASE_PATH}/api/ads/plan`, rbac.requirePermission('agent.run'), agentLimiter, async (req, res) => {
   const AGENT_ID = 'ads';
   const TIMEOUT_MS = 120_000;
   try {
@@ -4268,7 +4340,7 @@ app.post(`${BASE_PATH}/api/ads/plan`, rbac.requirePermission('agent.run'), async
 // Mirrors /api/ads/plan: persists run + traces, resolves on 'complete',
 // rejects on 'error' or timeout. Returns { translations, source_language,
 // cost, runId }.
-app.post(`${BASE_PATH}/api/translate`, rbac.requirePermission('agent.run'), async (req, res) => {
+app.post(`${BASE_PATH}/api/translate`, rbac.requirePermission('agent.run'), agentLimiter, async (req, res) => {
   const AGENT_ID = 'translate';
   const TIMEOUT_MS = 120_000;
   try {
@@ -4334,7 +4406,7 @@ app.post(`${BASE_PATH}/api/translate`, rbac.requirePermission('agent.run'), asyn
 // reporting coarse phases on the plan's SSE channel. The blocking
 // POST /api/conductor/plan below is kept as the fallback for clients without
 // EventSource (and for scripted callers that want the plan in one response).
-app.post(`${BASE_PATH}/api/conductor/plan/start`, rbac.requirePermission('agent.run'), async (req, res) => {
+app.post(`${BASE_PATH}/api/conductor/plan/start`, rbac.requirePermission('agent.run'), agentLimiter, async (req, res) => {
   try {
     const { goal } = req.body || {};
     if (!goal || typeof goal !== 'string' || goal.trim().length > 2000) return res.status(400).json({ error: 'goal is required (text, max 2000 chars)' });
@@ -4388,7 +4460,7 @@ app.post(`${BASE_PATH}/api/conductor/plan/start`, rbac.requirePermission('agent.
 });
 
 // Conductor — build a plan from a goal
-app.post(`${BASE_PATH}/api/conductor/plan`, rbac.requirePermission('agent.run'), async (req, res) => {
+app.post(`${BASE_PATH}/api/conductor/plan`, rbac.requirePermission('agent.run'), agentLimiter, async (req, res) => {
   try {
     const { goal } = req.body || {};
     if (!goal || typeof goal !== 'string' || goal.trim().length > 2000) return res.status(400).json({ error: 'goal is required (text, max 2000 chars)' });
@@ -4469,7 +4541,7 @@ app.get(`${BASE_PATH}/api/conductor/plans/:id`, rbac.requirePermission('data.rea
 // Conductor — approve + kick off execution
 // Runs each step sequentially (DAG support can come later). Each step
 // is dispatched as an agent run; the step stores the resulting runId.
-app.post(`${BASE_PATH}/api/conductor/plans/:id/run`, rbac.requirePermission('agent.run'), async (req, res) => {
+app.post(`${BASE_PATH}/api/conductor/plans/:id/run`, rbac.requirePermission('agent.run'), agentLimiter, async (req, res) => {
   try {
     const s = scoped(req.workspace.id);
     const plan = await s.queryOne(
@@ -5254,7 +5326,7 @@ app.delete(`${BASE_PATH}/api/mailboxes/:id`, rbac.requirePermission('mailbox.man
 });
 
 // Verify a mailbox connection (test-mode ping; doesn't send anything).
-app.post(`${BASE_PATH}/api/mailboxes/:id/verify`, rbac.requirePermission('mailbox.manage'), async (req, res) => {
+app.post(`${BASE_PATH}/api/mailboxes/:id/verify`, rbac.requirePermission('mailbox.manage'), expensiveLimiter, async (req, res) => {
   try {
     const s = scoped(req.workspace.id);
     const mb = await s.queryOne(
@@ -5391,6 +5463,10 @@ app.get(`${BASE_PATH}/api/mailboxes/oauth/gmail/callback`, async (req, res) => {
 
     const entry = gmailOAuth.consumeState(state);
     if (!entry) return res.status(400).send('Invalid or expired state');
+    if (!(await oauthCallbackStillAuthorized(entry.workspaceId, entry.userId, 'mailbox.manage'))) {
+      clearOAuthBindingCookie(res, state, req);
+      return res.status(403).send('Workspace access changed since this connection was started — ask a workspace admin to reconnect.');
+    }
 
     const workspaceCreds = await oauthClientCreds.getWorkspaceCredentials(queryOne, entry.workspaceId, 'gmail');
     const tokens = await gmailOAuth.exchangeCodeForTokens(code, {
@@ -5703,7 +5779,7 @@ app.post(`${BASE_PATH}/api/kol-database/batch`, rbac.requirePermission('kol.crea
 // Delete KOL from database
 // Retry scrape for a single KOL row in error / partial state. Useful after
 // adding API keys (Apify, MODASH, etc.) — replays the original profile URL.
-app.post(`${BASE_PATH}/api/kol-database/:id/retry-scrape`, rbac.requirePermission('kol.update'), async (req, res) => {
+app.post(`${BASE_PATH}/api/kol-database/:id/retry-scrape`, rbac.requirePermission('kol.update'), expensiveLimiter, async (req, res) => {
   try {
     const s = scoped(req.workspace.id);
     const k = await s.queryOne(
@@ -6002,7 +6078,7 @@ app.get(`${BASE_PATH}/api/stats`, rbac.requirePermission('data.read'), async (re
 // ==================== Pipeline API (Task 1: Scrape -> Write -> Mail) ====================
 
 // Start pipeline for a URL
-app.post(`${BASE_PATH}/api/pipeline/start`, rbac.requirePermission('kol.create'), async (req, res) => {
+app.post(`${BASE_PATH}/api/pipeline/start`, rbac.requirePermission('kol.create'), expensiveLimiter, async (req, res) => {
   try {
     const { campaign_id } = req.body;
     // Validate BEFORE creating a job: invalid/unsupported URLs fail fast
@@ -6352,7 +6428,7 @@ async function upsertContentDailyStat(workspaceId, contentUrl, statDate, { views
 }
 
 // Scrape view counts for content URLs
-app.post(`${BASE_PATH}/api/data/content/scrape`, rbac.requirePermission('data.sync'), async (req, res) => {
+app.post(`${BASE_PATH}/api/data/content/scrape`, rbac.requirePermission('data.sync'), expensiveLimiter, async (req, res) => {
   try {
     const s = scoped(req.workspace.id);
     // Scrape ALL content in this workspace (not just views=0), to get daily snapshots
@@ -6878,7 +6954,7 @@ app.post(`${BASE_PATH}/api/discovery/jobs/:id/process`, rbac.requirePermission('
 
 // ==================== Batch KOL Discovery (email-only) ====================
 // Searches YouTube & TikTok, scrapes profiles, only saves those with emails
-app.post(`${BASE_PATH}/api/discovery/batch-email`, rbac.requirePermission('email.send'), async (req, res) => {
+app.post(`${BASE_PATH}/api/discovery/batch-email`, rbac.requirePermission('email.send'), discoveryLimiter, async (req, res) => {
   try {
     const jobId = uuidv4();
     const platforms = req.body.platforms || ['youtube', 'tiktok'];
@@ -7200,8 +7276,12 @@ app.use((err, req, res, next) => {
 // auth/me, and after invite-code redemption so a brand-new user never lands
 // in an "no workspace" limbo state that breaks every /api/* call.
 async function ensureUserHasWorkspace(userId, displayName) {
+  // Live workspaces only: a membership in a soft-deleted workspace must
+  // not count, or the user is stranded with no resolvable workspace.
   const existing = await queryOne(
-    'SELECT workspace_id FROM workspace_members WHERE user_id = ? LIMIT 1',
+    `SELECT wm.workspace_id FROM workspace_members wm
+     JOIN workspaces w ON w.id = wm.workspace_id AND w.deleted_at IS NULL
+     WHERE wm.user_id = ? LIMIT 1`,
     [userId]
   );
   if (existing) return existing.workspace_id;

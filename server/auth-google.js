@@ -108,9 +108,10 @@ function ssoError(message, code) {
  */
 async function findPendingInvitation(email) {
   const result = await query(
-    `SELECT id, workspace_id, role, invited_by, expires_at FROM invitations
-     WHERE LOWER(email) = LOWER(?) AND accepted_at IS NULL
-     ORDER BY created_at DESC`,
+    `SELECT i.id, i.workspace_id, i.role, i.invited_by, i.expires_at FROM invitations i
+     JOIN workspaces w ON w.id = i.workspace_id AND w.deleted_at IS NULL
+     WHERE LOWER(i.email) = LOWER(?) AND i.accepted_at IS NULL
+     ORDER BY i.created_at DESC`,
     [email]
   );
   const now = new Date();

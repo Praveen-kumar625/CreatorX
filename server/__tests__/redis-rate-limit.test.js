@@ -49,6 +49,18 @@ function loadWithStub({ failExec = false } = {}) {
       return slice.map(([, member]) => member);
     },
     pexpire: async () => 1,
+    // Simulates the Lua RESERVE_SCRIPT: trim+count+conditional-add as one
+    // synchronous (hence atomic) step, exactly as Redis runs the script.
+    eval: async (script, numKeys, key, now, cutoff, max, n, ttl, nonce) => {
+      if (failExec) throw new Error('boom');
+      const arr = ensureSet(key).filter(([score]) => score > cutoff);
+      sets.set(key, arr);
+      const oldest = arr.length ? Math.min(...arr.map(([score]) => score)) : 0;
+      if (arr.length + n > max) return [0, arr.length, oldest];
+      const count = arr.length;
+      for (let i = 1; i <= n; i++) arr.push([now, `${now}-${nonce}-${i}`]);
+      return [1, count, oldest];
+    },
     info: async () => 'ok',
   };
   require.cache[require.resolve('ioredis')] = {

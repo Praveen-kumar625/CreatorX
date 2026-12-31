@@ -8,6 +8,7 @@ import { useI18n } from '../i18n';
 import { usePermissions } from '../PermissionContext';
 import Modal from '../components/Modal';
 import FormField from '../components/FormField';
+import ErrorCard from '../components/ErrorCard';
 import { toLocalInputValue, localInputValueToIso } from '../utils/datetime';
 import { isSafeHttpUrl, isSafeImageSrc } from '../utils/safeUrl';
 
@@ -62,6 +63,7 @@ export default function ContentStudio() {
   const [voiceId, setVoiceId] = useState('');
   const [voices, setVoices] = useState([]);
   const [pieces, setPieces] = useState([]);
+  const [piecesError, setPiecesError] = useState(null);
   const [isGenerating, setIsGenerating] = useState(false);
   const [events, setEvents] = useState([]);
   const [currentOutput, setCurrentOutput] = useState(null);
@@ -209,9 +211,10 @@ export default function ContentStudio() {
       const r = await api.listContentPieces({ limit: 20 });
       if (seq !== piecesSeqRef.current) return;
       setPieces(Array.isArray(r.pieces) ? r.pieces : []);
+      setPiecesError(null);
     } catch (e) {
       // A failed library load must not look like an empty library.
-      if (seq === piecesSeqRef.current) toast.error(e.message);
+      if (seq === piecesSeqRef.current) setPiecesError(e);
     }
   }
 
@@ -830,7 +833,9 @@ export default function ContentStudio() {
 
       <div className="card" style={{ marginTop: 20 }}>
         <h3 style={{ marginBottom: 14 }}>{t('studio.library', { count: pieces.length })}</h3>
-        {pieces.length === 0 ? (
+        {piecesError && pieces.length === 0 ? (
+          <ErrorCard error={piecesError} onRetry={loadPieces} compact />
+        ) : pieces.length === 0 ? (
           <div className="empty-state"><p>{t('studio.library_empty')}</p></div>
         ) : (
           <div className="responsive-cards">

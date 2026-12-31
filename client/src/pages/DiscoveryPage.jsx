@@ -6,6 +6,7 @@ import { useToast } from '../components/Toast';
 import { useI18n, enumLabel } from '../i18n';
 import { useCampaign } from '../CampaignContext';
 import { usePermissions } from '../PermissionContext';
+import ErrorCard from '../components/ErrorCard';
 
 const PLATFORMS = ['youtube', 'instagram', 'tiktok', 'x', 'reddit'];
 
@@ -34,6 +35,7 @@ export default function DiscoveryPage() {
   const [results, setResults] = useState([]);
   const [selectedIds, setSelectedIds] = useState(new Set());
   const [importing, setImporting] = useState(false);
+  const [jobError, setJobError] = useState(null);
   const pollRef = useRef(null);
 
   useEffect(() => {
@@ -54,6 +56,7 @@ export default function DiscoveryPage() {
       return;
     }
     setRunning(true);
+    setJobError(null);
     setResults([]);
     try {
       const r = await api.startDiscovery({
@@ -67,7 +70,7 @@ export default function DiscoveryPage() {
       pollJob(r.id);
     } catch (e) {
       const msg = e.code === 'NO_CAMPAIGN' ? t('discovery.no_campaign') : e.message;
-      toast.error(msg);
+      setJobError(new Error(msg));
       setRunning(false);
     }
   }
@@ -142,7 +145,7 @@ export default function DiscoveryPage() {
         clearInterval(pollRef.current);
         pollRef.current = null;
         setRunning(false);
-        toast.error(e.message);
+        setJobError(e);
       }
     }, 4000);
   }
@@ -228,6 +231,7 @@ export default function DiscoveryPage() {
         </div>
       </div>
 
+      {jobError && results.length === 0 && <ErrorCard error={jobError} onRetry={handleStart} compact />}
       {job && (
         <div className="card" style={{ marginBottom: 16 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>

@@ -7,6 +7,7 @@ import { useToast } from '../components/Toast';
 import { useConfirm } from '../components/ConfirmDialog';
 import { useI18n, enumLabel } from '../i18n';
 import { Users } from 'lucide-react';
+import ErrorCard from '../components/ErrorCard';
 
 export default function UsersPage() {
   const { t } = useI18n();
@@ -14,6 +15,7 @@ export default function UsersPage() {
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [roles, setRoles] = useState([]);
+  const [loadError, setLoadError] = useState(null);
   // Effective permissions come from PermissionContext (one shared
   // getMyPermissions fetch for the whole app) instead of a page-local one.
   const { role: myRole, permissions: myPermissions, can, loading: permsLoading } = usePermissions();
@@ -39,8 +41,9 @@ export default function UsersPage() {
         const u = await api.listUsers();
         setUsers(u);
       }
+      setLoadError(null);
     } catch (e) {
-      toast.error(e.message);
+      setLoadError(e);
     }
     setLoading(false);
   }
@@ -161,6 +164,9 @@ export default function UsersPage() {
         </div>
       </div>
 
+      {loadError && users.length === 0 ? (
+        <ErrorCard error={loadError} onRetry={loadAll} />
+      ) : (
       <div className="card">
         <div className="table-container">
           <table>
@@ -213,6 +219,7 @@ export default function UsersPage() {
           </table>
         </div>
       </div>
+      )}
     </div>
   );
 }

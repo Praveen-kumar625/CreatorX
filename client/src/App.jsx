@@ -12,6 +12,7 @@ import { WorkspaceProvider } from './WorkspaceContext';
 import { PermissionProvider, usePermissions } from './PermissionContext';
 import LanguageSwitcher from './components/LanguageSwitcher';
 import WorkspaceSwitcher from './components/WorkspaceSwitcher';
+import GlobalContextBanners from './components/GlobalContextBanners';
 import AuthorCredit from './components/AuthorCredit';
 import AuthPage from './pages/AuthPage';
 import LandingPage from './pages/LandingPage';
@@ -374,6 +375,7 @@ function AppContent() {
           </div>
         </aside>
         <div className="main-wrapper">
+          <GlobalContextBanners />
           <GlobalHeader mobileNavOpen={mobileNavOpen} onToggleMobileNav={() => setMobileNavOpen(o => !o)} />
           <main id="main-content" tabIndex={-1} className="main-content" onClick={() => { if (showUserMenu) setShowUserMenu(false); if (mobileNavOpen) setMobileNavOpen(false); }}>
             {/* Per-route boundary: a render crash inside one page is contained
@@ -455,8 +457,11 @@ function AlreadySignedIn({ showInviteHint = false }) {
 // (the best place to bootstrap a plan from scratch). Returning users with
 // at least one campaign land on Pipeline (their main daily workspace).
 function HomeRedirect() {
-  const { campaigns, loading } = useCampaign();
+  const { campaigns, loading, error } = useCampaign();
   if (loading) return null;
+  // A failed campaign load is not "zero campaigns": don't misroute a
+  // returning user to Conductor. The global banner offers the retry.
+  if (error && campaigns.length === 0) return null;
   return <Navigate to={campaigns.length > 0 ? '/pipeline' : '/conductor'} replace />;
 }
 

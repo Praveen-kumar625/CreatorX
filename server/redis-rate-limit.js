@@ -4,9 +4,10 @@
  * `./rate-limit.js`'s in-process version so handlers don't change shape.
  *
  * Algorithm: per (key, window) we keep a sorted set of timestamps in Redis.
- * On each request we ZREMRANGEBYSCORE old entries, ZCARD count, ZADD if
- * under the cap, EXPIRE so the key cleans itself up. All atomically via
- * MULTI so concurrent replicas can't oversubscribe.
+ * Trim + count + conditional add + expire run as ONE Lua script, so the
+ * check and the add are atomic across replicas. (The previous MULTI only
+ * made trim+count atomic; the ZADD was a separate round trip, so N
+ * concurrent replicas could all read count < max and all add.)
  *
  * Sprint Q2 task A4. Pairs with redis-cache.js — same lazy ioredis client
  * connection.
@@ -24,6 +25,40 @@ function getClient(redisUrl) {
   _client = new IORedis(redisUrl, { maxRetriesPerRequest: 1, enableReadyCheck: false });
   _client.on('error', () => { }); // suppress noisy errors; handled per-call
   return _client;
+}
+
+// Atomic sliding-window reservation. ARGV: now, cutoff, max, n, ttlMs, nonce.
+// Returns { allowed(0|1), countBefore, oldestScore }.
+const RESERVE_SCRIPT = `
+local key = KEYS[1]
+local now = tonumber(ARGV[1])
+local cutoff = tonumber(ARGV[2])
+local max = tonumber(ARGV[3])
+local n = tonumber(ARGV[4])
+redis.call('ZREMRANGEBYSCORE', key, 0, cutoff)
+local count = redis.call('ZCARD', key)
+local oldest = redis.call('ZRANGE', key, 0, 0, 'WITHSCORES')
+local oldestScore = 0
+if oldest[2] then oldestScore = tonumber(oldest[2]) end
+if count + n > max then
+  return {0, count, oldestScore}
+end
+for i = 1, n do
+  redis.call('ZADD', key, now, now .. '-' .. ARGV[6] .. '-' .. i)
+end
+redis.call('PEXPIRE', key, tonumber(ARGV[5]))
+return {1, count, oldestScore}
+`;
+
+async function reserve(client, key, { max, windowMs, n = 1 }) {
+  const now = Date.now();
+  const nonce = Math.random().toString(36).slice(2, 10);
+  const r = await client.eval(RESERVE_SCRIPT, 1, key, now, now - windowMs, max, n, windowMs * 2, nonce);
+  const [allowed, count, oldestScore] = r || [];
+  const retryAfterSec = oldestScore
+    ? Math.max(1, Math.ceil((windowMs - (now - oldestScore)) / 1000))
+    : Math.ceil(windowMs / 1000);
+  return { allowed: allowed === 1, count: count || 0, retryAfterSec };
 }
 
 // Bucket namespacing, mirroring rate-limit.js. Without it every limiter built
@@ -75,36 +110,17 @@ function rateLimit({ max, windowMs, keyFn, message, name, redisUrl = process.env
   return async (req, res, next) => {
     const rawKey = getKey(req);
     const key = prefix + namespaced(ns, rawKey);
-    const now = Date.now();
-    const cutoff = now - windowMs;
 
     try {
-      // Atomic: trim old entries, count, conditionally add, expire.
-      const m = client.multi();
-      m.zremrangebyscore(key, 0, cutoff);
-      m.zcard(key);
-      const r = await m.exec();
-      const count = (r && r[1] && r[1][1]) || 0;
-
-      if (count >= max) {
-        // Fetch the oldest timestamp to compute retry-after.
-        const oldest = await client.zrange(key, 0, 0, 'WITHSCORES');
-        const retryAfterSec = oldest && oldest[1]
-          ? Math.max(1, Math.ceil((windowMs - (now - parseInt(oldest[1]))) / 1000))
-          : Math.ceil(windowMs / 1000);
-        res.set('Retry-After', String(retryAfterSec));
+      const r = await reserve(client, key, { max, windowMs });
+      if (!r.allowed) {
+        res.set('Retry-After', String(r.retryAfterSec));
         return res.status(429).json({
           error: errorMsg,
           code: 'RATE_LIMITED',
-          retryAfter: retryAfterSec,
+          retryAfter: r.retryAfterSec,
         });
       }
-
-      // Under cap: record this hit and refresh TTL. Member is `now-randomNonce`
-      // so concurrent calls within the same ms don't dedupe in the sorted set.
-      const member = `${now}-${Math.random().toString(36).slice(2, 8)}`;
-      await client.zadd(key, now, member);
-      await client.pexpire(key, windowMs * 2);
       next();
     } catch (e) {
       // Fail-open: don't block the user on infrastructure trouble.
@@ -115,8 +131,8 @@ function rateLimit({ max, windowMs, keyFn, message, name, redisUrl = process.env
 
 /**
  * Redis counterpart of rate-limit.js's consume(): reserve `n` tickets from
- * the same sorted-set window the middleware uses. Check-then-add (same
- * non-Lua tradeoff as the middleware); fail-open on Redis trouble so a cache
+ * the same sorted-set window the middleware uses, atomically via the same
+ * Lua script; fail-open on Redis trouble so a cache
  * blip doesn't block real users.
  *
  * `name` must match the `name` the limiter it shadows was built with —
@@ -129,29 +145,12 @@ async function consume({ key: rawKey, n = 1, max, windowMs, name, redisUrl = pro
   }
   const client = getClient(redisUrl);
   const key = prefix + namespaced(name || 'shared', rawKey);
-  const now = Date.now();
   try {
-    const m = client.multi();
-    m.zremrangebyscore(key, 0, now - windowMs);
-    m.zcard(key);
-    const r = await m.exec();
-    const count = (r && r[1] && r[1][1]) || 0;
-
-    if (count + n > max) {
-      const oldest = await client.zrange(key, 0, 0, 'WITHSCORES');
-      const retryAfterSec = oldest && oldest[1]
-        ? Math.max(1, Math.ceil((windowMs - (now - parseInt(oldest[1]))) / 1000))
-        : Math.ceil(windowMs / 1000);
-      return { allowed: false, remaining: Math.max(0, max - count), retryAfterSec };
+    const r = await reserve(client, key, { max, windowMs, n });
+    if (!r.allowed) {
+      return { allowed: false, remaining: Math.max(0, max - r.count), retryAfterSec: r.retryAfterSec };
     }
-
-    const args = [];
-    for (let i = 0; i < n; i++) {
-      args.push(now, `${now}-${i}-${Math.random().toString(36).slice(2, 8)}`);
-    }
-    if (args.length) await client.zadd(key, ...args);
-    await client.pexpire(key, windowMs * 2);
-    return { allowed: true, remaining: Math.max(0, max - count - n) };
+    return { allowed: true, remaining: Math.max(0, max - r.count - n) };
   } catch (e) {
     // Fail-open, mirroring the middleware.
     return { allowed: true, remaining: max, failOpen: true };
@@ -168,4 +167,4 @@ async function status() {
   }
 }
 
-module.exports = { rateLimit, status, consume };
+module.exports = { rateLimit, status, consume, RESERVE_SCRIPT };

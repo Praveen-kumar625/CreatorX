@@ -140,7 +140,9 @@ describe('ContentStudio — load failures and unsafe library links', () => {
   it('surfaces a library load failure instead of silently showing empty', async () => {
     api.listContentPieces.mockRejectedValue(new Error('library down'));
     renderPage();
-    await waitFor(() => expect(toastSpies.error).toHaveBeenCalledWith('library down'));
+    // Inline section error with retry, not toast-only and not library-empty.
+    expect(await screen.findByText('library down')).toBeInTheDocument();
+    expect(screen.queryByText(/Save a piece with the Save button/)).toBeNull();
   });
 
   it('does not render javascript: library image URLs', async () => {

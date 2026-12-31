@@ -34,6 +34,7 @@ export default function ConnectionsPage() {
   const [ytKeySaving, setYtKeySaving] = useState(false);
   const [mailboxEditor, setMailboxEditor] = useState(null); // null | 'new' | mailbox row
   const [loadError, setLoadError] = useState(null);
+  const [sectionErrors, setSectionErrors] = useState({ mailboxes: null, gmail: null, dataKeys: null });
   const toast = useToast();
   const { confirm: confirmDialog } = useConfirm();
   const { t } = useI18n();
@@ -73,21 +74,29 @@ export default function ConnectionsPage() {
     // overlap; a slower earlier load must not overwrite a newer one.
     const seq = ++loadSeqRef.current;
     try {
-      const [p, s, m, g, dk] = await Promise.all([
+      // Mailbox/Gmail/data-key failures used to be swallowed into empty
+      // defaults, rendering as "no mailboxes / Gmail not configured".
+      const capture = (key) => (e) => { sectionErr[key] = e; return null; };
+      const sectionErr = { mailboxes: null, gmail: null, dataKeys: null };
+      const [p, s, mRaw, gRaw, dkRaw] = await Promise.all([
         api.listPublishPlatforms(),
         api.listScheduledPublishes({ limit: 50 }),
-        api.listMailboxes().catch(() => ({ items: [], envFallback: null })),
-        api.getGmailOAuthStatus().catch(() => ({ configured: false })),
-        (api.getDataApiKeys ? api.getDataApiKeys() : Promise.resolve({ keys: {} })).catch(() => ({ keys: {} })),
+        api.listMailboxes().catch(capture('mailboxes')),
+        api.getGmailOAuthStatus().catch(capture('gmail')),
+        (api.getDataApiKeys ? api.getDataApiKeys() : Promise.resolve({ keys: {} })).catch(capture('dataKeys')),
       ]);
+      const m = mRaw || { items: [], envFallback: null };
+      const g = gRaw || { configured: false };
+      const dk = dkRaw || { keys: {} };
       if (seq !== loadSeqRef.current) return null;
       const platformList = Array.isArray(p.platforms) ? p.platforms : [];
       setPlatforms(platformList);
       setSchedules(Array.isArray(s.items) ? s.items : []);
-      setMailboxes(Array.isArray(m.items) ? m.items : []);
-      setEnvFallback(m.envFallback || null);
-      setGmailConfigured(!!g.configured);
-      setYtKey(dk.keys?.youtube || null);
+      // Preserve last-good section data on a transient section failure.
+      if (mRaw) { setMailboxes(Array.isArray(m.items) ? m.items : []); setEnvFallback(m.envFallback || null); }
+      if (gRaw) setGmailConfigured(!!g.configured);
+      if (dkRaw) setYtKey(dk.keys?.youtube || null);
+      setSectionErrors(sectionErr);
       setLoadError(null);
       setLoading(false);
       return platformList;
@@ -356,8 +365,8 @@ export default function ConnectionsPage() {
 
       {/* A failed load previously rendered as "no platforms / no mailboxes",
           identical to a fresh workspace. Show the failure + a retry. */}
-      {loadError && platforms.length === 0 && mailboxes.length === 0 && (
-        <ErrorCard error={loadError} onRetry={loadAll} />
+      {loadError && (
+        <ErrorCard error={loadError} onRetry={loadAll} compact={platforms.length > 0 || mailboxes.length > 0} />
       )}
 
       <ByokCard />
@@ -386,6 +395,7 @@ export default function ConnectionsPage() {
           )}
         </div>
         <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 0 }}>{t('connections.mailbox_hint')}</p>
+        {sectionErrors.gmail && <ErrorCard error={sectionErrors.gmail} onRetry={loadAll} compact />}
 
         {envFallback && !mailboxes.length && (envFallback.hasResend || envFallback.hasSmtp) && (
           <div className="card" style={{ padding: 12, marginBottom: 10, background: 'var(--bg-elevated)' }}>
@@ -398,7 +408,9 @@ export default function ConnectionsPage() {
           </div>
         )}
 
-        {mailboxes.length === 0 ? (
+        {sectionErrors.mailboxes && mailboxes.length === 0 ? (
+          <ErrorCard error={sectionErrors.mailboxes} onRetry={loadAll} compact />
+        ) : mailboxes.length === 0 ? (
           <div className="empty-state" style={{ padding: 14, fontSize: 13 }}>
             <p>{t('connections.mailbox_empty')}</p>
           </div>
@@ -446,6 +458,7 @@ export default function ConnectionsPage() {
             <span className="badge badge-orange" style={{ fontSize: 10 }}>{t('connections.yt_key_none')}</span>
           )}
         </div>
+        {sectionErrors.dataKeys && !ytKey && <ErrorCard error={sectionErrors.dataKeys} onRetry={loadAll} compact />}
         <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 0 }}>
           {t('connections.yt_key_hint')}{' '}
           <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener noreferrer" style={{ color: 'var(--accent)' }}>
@@ -512,7 +525,7 @@ export default function ConnectionsPage() {
                     )}
                     {!p.configured && (
                       <div style={{ fontSize: 11, color: 'var(--text-muted)', marginBottom: 8 }}>
-                        {t('connections.admin_setup')}
+                        {can('connection.manage') ? t('connections.admin_setup') : t('connections.admin_setup_no_permission')}
                       </div>
                     )}
                     {can('connection.manage') && (

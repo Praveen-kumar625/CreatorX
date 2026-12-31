@@ -5,6 +5,7 @@ import { useAuth } from '../AuthContext';
 import { useToast } from '../components/Toast';
 import { useConfirm } from '../components/ConfirmDialog';
 import { useI18n } from '../i18n';
+import ErrorCard from '../components/ErrorCard';
 
 /**
  * Signup link for an invite code. Sub-path hosting (BASE_PATH=/CreatorX)
@@ -30,6 +31,8 @@ export default function InviteCodesPage() {
   const [codes, setCodes] = useState([]);
   const [workspaces, setWorkspaces] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [codesError, setCodesError] = useState(null);
+  const [workspacesError, setWorkspacesError] = useState(null);
   const [justCreated, setJustCreated] = useState(null); // most recently created code — shown in highlight panel
 
   const [form, setForm] = useState({
@@ -48,18 +51,23 @@ export default function InviteCodesPage() {
   async function loadAll() {
     setLoading(true);
     try {
-      const [codesRes, wsRes] = await Promise.all([
-        api.listInviteCodes().catch(e => { if (e.statusCode === 403) return { codes: [] }; throw e; }),
-        api.listWorkspaces().catch(() => ({ workspaces: [] })),
+      // Per-section errors: a failed workspaces fetch previously rendered
+      // as "no workspace yet", and a failed codes fetch as an empty list.
+      const [codesRes, wsRes] = await Promise.allSettled([
+        api.listInviteCodes(),
+        api.listWorkspaces(),
       ]);
-      setCodes(codesRes.codes || []);
-      const wsList = wsRes.workspaces || wsRes || [];
-      setWorkspaces(wsList);
+      if (codesRes.status === 'fulfilled') { setCodes(codesRes.value.codes || []); setCodesError(null); }
+      else if (codesRes.reason?.statusCode === 403) { setCodes([]); setCodesError(null); }
+      else setCodesError(codesRes.reason);
+      const wsList = wsRes.status === 'fulfilled' ? (wsRes.value.workspaces || wsRes.value || []) : [];
+      if (wsRes.status === 'fulfilled') { setWorkspaces(wsList); setWorkspacesError(null); }
+      else setWorkspacesError(wsRes.reason);
       if (!form.workspaceId && wsList.length) {
         setForm(f => ({ ...f, workspaceId: wsList[0].id }));
       }
     } catch (e) {
-      toast.error(e.message);
+      setCodesError(e);
     }
     setLoading(false);
   }
@@ -145,7 +153,7 @@ export default function InviteCodesPage() {
     );
   }
 
-  const noWorkspaces = !loading && workspaces.length === 0;
+  const noWorkspaces = !loading && !workspacesError && workspaces.length === 0;
 
   return (
     <div className="page-container fade-in">
@@ -205,6 +213,10 @@ export default function InviteCodesPage() {
         </div>
       )}
 
+      {workspacesError && workspaces.length === 0 && (
+        <ErrorCard error={workspacesError} onRetry={loadAll} compact />
+      )}
+
       {noWorkspaces && (
         <div className="card" style={{ marginBottom: 16 }}>
           <div className="empty-state">
@@ -217,7 +229,7 @@ export default function InviteCodesPage() {
         </div>
       )}
 
-      {!noWorkspaces && (
+      {!noWorkspaces && !(workspacesError && workspaces.length === 0) && (
       <div className="card" style={{ marginBottom: 16 }}>
         <h3 style={{ marginBottom: 12, fontSize: 16 }}>{t('invite_codes.create_title')}</h3>
         <form onSubmit={handleCreate} className="responsive-form-grid">
@@ -307,6 +319,8 @@ export default function InviteCodesPage() {
 
         {loading ? (
           <div className="empty-state"><p>{t('common.loading')}</p></div>
+        ) : codesError && codes.length === 0 ? (
+          <ErrorCard error={codesError} onRetry={loadAll} compact />
         ) : codes.length === 0 ? (
           <div className="empty-state">
             <p>{t('invite_codes.empty')}</p>

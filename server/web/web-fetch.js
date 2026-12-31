@@ -36,6 +36,24 @@ const PRIVATE_HOST_RE = /^(0\.|127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d
 const MAX_REDIRECTS = 5;
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 
+// Headers that must never cross an origin boundary on redirect. Browsers
+// strip Authorization cross-origin; a manual redirect loop that replays
+// opts.headers verbatim would hand a caller's Ghost/WordPress/API-key
+// credential to whatever host a 302 points at. Cookie and the common
+// API-key spellings get the same treatment.
+const SENSITIVE_HEADERS = new Set([
+  'authorization', 'cookie', 'proxy-authorization',
+  'x-api-key', 'api-key', 'x-goog-api-key', 'x-auth-token',
+]);
+
+function stripSensitiveHeaders(headers) {
+  const out = {};
+  for (const [k, v] of Object.entries(headers || {})) {
+    if (!SENSITIVE_HEADERS.has(k.toLowerCase())) out[k] = v;
+  }
+  return out;
+}
+
 /**
  * Normalize the non-dotted-quad IPv4 spellings the URL parser happily
  * accepts — `http://2130706433/`, `http://0x7f.1/`, `http://017700000001/`
@@ -324,6 +342,8 @@ async function safeFetchRaw(url, opts = {}) {
   if (opts.signal) opts.signal.addEventListener('abort', onAbort, { once: true });
 
   const redirects = [];
+  let hopHeaders = { ...(opts.headers || {}) };
+  let currentOrigin = new URL(current).origin;
   try {
     for (let hop = 0; ; hop++) {
       if ((opts.fetchImpl && opts.lookupImpl) || (!opts.fetchImpl && proxyUrl)) {
@@ -339,7 +359,7 @@ async function safeFetchRaw(url, opts = {}) {
         headers: {
           'User-Agent': DEFAULT_UA,
           'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-          ...(opts.headers || {}),
+          ...hopHeaders,
         },
       });
 
@@ -366,6 +386,11 @@ async function safeFetchRaw(url, opts = {}) {
       // Re-validate the hop. A 302 to http://169.254.169.254/ dies here,
       // and the pinned lookup re-validates its DNS at connect time.
       assertSafeUrl(next);
+      // Cross-origin hop: credentials stay with the origin they were
+      // minted for (see SENSITIVE_HEADERS). Same-origin keeps them.
+      const nextOrigin = new URL(next).origin;
+      if (nextOrigin !== currentOrigin) hopHeaders = stripSensitiveHeaders(hopHeaders);
+      currentOrigin = nextOrigin;
       redirects.push(next);
       current = next;
     }
@@ -463,4 +488,5 @@ module.exports = {
   safeFetch, safeFetchRaw, stripHtml, extractTitle, extractLinks,
   assertSafeUrl, isBlockedHost, normalizeIpv4,
   isBlockedIpAddress, createPinnedLookup, resolvePublicAddresses, readBodyCapped,
+  stripSensitiveHeaders,
 };

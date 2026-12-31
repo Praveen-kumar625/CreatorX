@@ -106,3 +106,13 @@ describe('ConnectionsPage — Omega repairs', () => {
     expect(await screen.findByText(/a@b\.c/)).toBeInTheDocument();
   });
 });
+
+
+describe('ConnectionsPage — section error vs empty', () => {
+  it('mailbox fetch failure shows an error with retry, not the empty-mailbox state', async () => {
+    api.listMailboxes.mockRejectedValue(new Error('mailboxes down'));
+    renderPage();
+    expect(await screen.findByText('mailboxes down')).toBeInTheDocument();
+    expect(screen.queryByText(/No mailboxes yet|mailbox_empty/)).toBeNull();
+  });
+});
